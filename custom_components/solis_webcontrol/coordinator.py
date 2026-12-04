@@ -3,6 +3,7 @@ growing pause after failures, and the battery control on top (control.py)."""
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import logging
 from dataclasses import dataclass, field
@@ -14,6 +15,7 @@ from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
+from . import control as ctl
 from . import parse
 from .client import AuthError, PortalError, SolisTransport
 from .const import (
@@ -94,8 +96,8 @@ class SolisCoordinator(DataUpdateCoordinator[SolisData]):
         switch. Starting it is refused while this integration's control is
         on (the two would take the plant from each other) and where the
         portal wants something only the owner can give there. Where this
-        control left Real-time Control as the plant's strategy, Solis AI is
-        chosen again before it is started."""
+        Real-time Control is the plant's strategy, Solis AI's rule is saved
+        again, which chooses and starts it by itself."""
         t = self._telemetry()
         if t is not None and t.strategy_switchable is False:
             raise _error("strategy_not_allowed")
@@ -109,15 +111,21 @@ class SolisCoordinator(DataUpdateCoordinator[SolisData]):
                 if str(check.get("status", "0")) != "0":
                     raise _error("strategy_unsupported", status=str(check.get("status")))
                 if t is not None and t.strategy_template not in (None, SOLIS_AI):
-                    # This control left Real-time Control as the plant's
-                    # strategy: Solis AI is chosen again first.
+                    # Another strategy (Real-time Control) is chosen: saving
+                    # Solis AI's rule chooses it and starts it by itself, a
+                    # few seconds later. A start sent before that would start
+                    # whatever is still chosen, so none is sent then.
                     await select_strategy(self.client, self.station_id, SOLIS_AI, t.touscd_version)
+                    await asyncio.sleep(ctl.CONFIRM_WAIT_S)
                     station = await self.client.station_detail(self.station_id)
                     chosen = parse._strategy_field(station, "currStrategyTemplateCode")
                     if chosen != SOLIS_AI:
-                        # Starting now would start whatever is chosen.
                         raise _error("strategy_not_chosen", chosen=str(chosen))
-            await self.client.set_strategy_running(self.station_id, running)
+                    if parse.strategy_running(station):
+                        running = None   # it runs already: nothing more to send
+            if running is not None:
+                await self.client.set_strategy_running(self.station_id, running)
+            running = True if running is None else running
         except ControlRefused as err:
             raise _error("strategy_failed", reason=str(err)) from err
         except PortalError as err:
@@ -167,4 +175,6 @@ class SolisCoordinator(DataUpdateCoordinator[SolisData]):
         now = dt_util.now()
         if self.control.renewal_due(now):
             await self.control.write(self.control.setpoint_w, telemetry=telemetry, now=now)
+        else:
+            await self.control.settle(telemetry, now)
         return SolisData(telemetry=telemetry, raw_inverter=inverter, raw_station=station)

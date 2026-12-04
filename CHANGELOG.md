@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.2 (unreleased)
+
+* A save chooses and starts Real-time Control by itself, as the portal's own
+  window does (verified live). The driver no longer sends a start after a
+  save (that start was what started Solis AI on the first live step); it
+  waits for the plant to report Real-time Control running: *pending*, then
+  *ack* from a later poll, or *nak* after three minutes.
+* Handed back before a save has taken, the command is stopped by the next
+  poll if it starts after all.
+* Turning Solis AI on where Real-time Control is chosen saves Solis AI's
+  rule, which starts it; no start is sent then.
+
 ## 0.4.1 (unreleased)
 
 * The control writes EMS's setpoint as the portal's **Real-time Control**

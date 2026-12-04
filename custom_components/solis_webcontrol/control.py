@@ -8,13 +8,17 @@ hours, and the plant does that for those hours. No disclaimer is involved,
 unlike the portal's inverter control, and no command ids of the inverter's
 firmware.
 
-Saving the rule does not by itself make Real-time Control the plant's
-strategy (seen live 2026-12-04: the rule was stored, Solis AI stayed
-chosen). The plant's strategy is therefore read after every save, and the
-portal's start switch is used only when Real-time Control is the chosen
-one; otherwise the command is a nak and nothing is started. Stopping, on a
-setpoint of 0 or the switch going off, likewise happens only while Real-time
-Control is chosen, so the owner's own strategy is never stopped.
+A save chooses Real-time Control and starts it by itself, a few seconds
+after the portal's answer, as the portal's own EMS window does (verified
+2026-12-04). The driver never sends a start: on the first live step a start
+sent right after the save started the default strategy, Solis AI, and the
+real-time rule was left disabled. After a save the plant is read again; the
+command is an ack once it reports Real-time Control running, pending until
+then, and a nak if that has not happened within ``SAVE_SETTLE_S``. Stopping,
+on a setpoint of 0 or the switch going off, happens only while Real-time
+Control is the plant's strategy, so the owner's own strategy is never
+stopped; a save that had not yet taken is stopped by the next poll if it
+starts after all.
 
 The contract's setpoint (W: + charge, − discharge, 0 hand back, a small
 charge a hold) becomes:
@@ -65,8 +69,13 @@ FULL_SOC = 100
 
 CONTROL_OFF = "control is off"
 HANDED_BACK = "control is off; the inverter runs its own mode"
-NOT_CHOSEN = ("saved in Real-time Control, but SolisCloud has not made it the plant's strategy (chosen: "
-              "{template}); nothing was started. Choose Real-time Control in the portal's EMS window")
+NOT_CHOSEN = ("saved in Real-time Control, but SolisCloud has not made it the plant's running strategy "
+              "(chosen: {template}); nothing was started")
+SAVED_WAITING = "saved in Real-time Control; waiting for SolisCloud to choose and start it"
+#: How long after a save the plant is first asked, and how long it has to
+#: report Real-time Control running before the command counts as refused.
+CONFIRM_WAIT_S = 4
+SAVE_SETTLE_S = 180
 
 
 class ControlRefused(Exception):
@@ -212,6 +221,8 @@ class Controller:
         self._last_save: dt.datetime | None = None
         self._standing: Target | None = None      # what the portal was last told
         self._may_stand = False                    # a command of the driver's may be running
+        self._confirmed = False                    # the plant reported the standing command running
+        self._stop_until: dt.datetime | None = None  # a handed-back save that may still start
         self._rule: dict[str, Any] | None = None   # Real-time Control's rule, read once per switch-on
         self.enabled = False
         self.setpoint_w = 0.0
@@ -263,6 +274,7 @@ class Controller:
             try:
                 template, running = await self._plant_strategy()
                 if template != REALTIME or running is False:
+                    self._stop_if_it_starts(now)
                     self._set("idle", CONTROL_OFF)
                     return
                 await self._client.set_strategy_running(self._station_id, False)
@@ -287,30 +299,70 @@ class Controller:
             await self._hand_back(now)
             return
         renewal = self._last_save is not None and now - self._last_save >= dt.timedelta(seconds=RENEW_S)
-        same = same_command(self._standing, target) and not renewal
-        if same and self._may_stand:
-            # What runs already does this: nothing to send.
-            if self.result != "ack":
+        if same_command(self._standing, target) and not renewal:
+            # Already saved: nothing to send. Unconfirmed, the plant is
+            # asked again (cheap, read only).
+            if not self._confirmed:
+                template, running = await self._plant_strategy()
+                self._judge(template, running, now)
+            elif self.result != "ack":
                 self._set("ack", None)
             return
-        self._set("pending", None)
-        if not same:
-            await self._client.save_rule(self._station_id, rule_body(rule, target, touscd_version=version))
-            self._standing = target
-            self._last_save = now
-        command = {"action": target.action, "setpoint_w": setpoint_w, "kw": target.kw, "soc": target.soc,
-                   "hours": DURATION_H, "at": (self._last_save or now).isoformat()}
-        # Saving does not choose the strategy: the plant's chosen one is
-        # started only when it is Real-time Control, never another.
-        template, running = await self._plant_strategy()
-        if template != REALTIME:
-            self._may_stand = False
-            self._set("nak", NOT_CHOSEN.format(template=template or "none"), command)
-            return
-        if running is not True:
-            await self._client.set_strategy_running(self._station_id, True)
+        self._set("pending", SAVED_WAITING)
+        await self._client.save_rule(self._station_id, rule_body(rule, target, touscd_version=version))
+        # A save chooses Real-time Control and starts it by itself, a few
+        # seconds after the answer. Nothing is started here: a start sent
+        # before the portal has switched starts the default strategy (Solis
+        # AI), which is what happened on the first live step.
         self._may_stand = True
-        self._set("ack", None, command)
+        self._confirmed = False
+        self._stop_until = None
+        self._standing = target
+        self._last_save = now
+        self.command = {"action": target.action, "setpoint_w": setpoint_w, "kw": target.kw, "soc": target.soc,
+                        "hours": DURATION_H, "at": now.isoformat()}
+        await asyncio.sleep(CONFIRM_WAIT_S)
+        template, running = await self._plant_strategy()
+        self._judge(template, running, now)
+
+    def _stop_if_it_starts(self, now: dt.datetime) -> None:
+        """Handing back before a fresh save has taken: the portal may still
+        start it, so a poll that sees it start stops it."""
+        unconfirmed = not self._confirmed and self._last_save is not None
+        self._stop_until = (self._last_save + dt.timedelta(seconds=SAVE_SETTLE_S)
+                            if unconfirmed and now - self._last_save < dt.timedelta(seconds=SAVE_SETTLE_S) else None)
+        self._confirmed = False
+
+    async def settle(self, telemetry: Any, now: dt.datetime) -> None:
+        """A poll's answer: whether the plant has taken a saved command that
+        was still unconfirmed, and whether one handed back before it took
+        has started after all (then it is stopped)."""
+        template = getattr(telemetry, "strategy_template", None)
+        running = getattr(telemetry, "strategy_running", None)
+        async with self._lock:
+            if self._stop_until is not None:
+                if now >= self._stop_until:
+                    self._stop_until = None
+                elif (not self.enabled or self._standing is None) and template == REALTIME and running:
+                    try:
+                        await self._client.set_strategy_running(self._station_id, False)
+                    except PortalError as err:
+                        _LOGGER.warning("Stopping a late Real-time Control failed: %s", err)
+                        return
+                    self._stop_until = None
+                    return
+            if (self.enabled and not self._confirmed and self._standing is not None
+                    and self._standing.action != "return" and self._last_save is not None):
+                self._judge(template, running, now)
+
+    def _judge(self, template: str | None, running: bool | None, now: dt.datetime) -> None:
+        if template == REALTIME and running:
+            self._confirmed = True
+            self._set("ack", None)
+        elif self._last_save is not None and now - self._last_save < dt.timedelta(seconds=SAVE_SETTLE_S):
+            self._set("pending", SAVED_WAITING)
+        else:
+            self._set("nak", NOT_CHOSEN.format(template=template or "none"))
 
     async def _hand_back(self, now: dt.datetime) -> None:
         """Setpoint 0: stop Real-time Control if it is the plant's strategy
@@ -322,6 +374,7 @@ class Controller:
         self._may_stand = False
         self._standing = None
         if template != REALTIME or running is False:
+            self._stop_if_it_starts(now)
             self._set("ack", None, {"action": "return", "setpoint_w": 0.0, "sent": False})
             return
         self._set("pending", None)

@@ -173,9 +173,9 @@ the smart control's on and off does in the portal
   wants the owner to accept an agreement, or says the plant cannot run it,
   the switch says so and nothing is changed; that is settled in the portal.
   Where Real-time Control is the plant's strategy, Solis AI's rule is
-  saved again as it stands, and Solis AI is started only if the portal then
-  reports it as the chosen strategy; otherwise the switch says so and
-  nothing is started.
+  saved again as it stands, which chooses and starts it by itself; no start
+  is sent then. If the portal has not switched a few seconds later, the
+  switch says so.
 * Solis AI refuses to start while `switch.<prefix>_control_enabled` is on.
 * The switch is only there when the portal reports the strategy's state, and
   it refuses where the account may not control the plant or a virtual power
@@ -199,16 +199,17 @@ Manual Schedule, Real-time Control). It takes an action, a power and a
 number of hours. Unlike the portal's *Inverter control*, it needs no
 disclaimer and no command ids of the inverter's firmware.
 
-**Saving the rule does not choose the strategy.** On the first live step
-(2026-12-04, Standby for an hour) the portal stored the rule but kept Solis
-AI as the plant's strategy, and the driver's start switch then started Solis
-AI. Since then the driver reads the plant's strategy after every save and
-starts it only when it is Real-time Control; otherwise the command is a
-*nak* ("not made the plant's strategy") and nothing is started. A setpoint
-of 0 and the switch going off stop the strategy only while Real-time Control
-is chosen, so the owner's own strategy is never stopped. How the portal
-switches the chosen strategy is not known yet; until then Real-time Control
-has to be chosen in the portal's EMS window.
+**A save chooses and starts Real-time Control by itself**, a few seconds
+after the portal's answer, as the portal's own EMS window does (verified
+2026-12-04). The driver never sends a start: on the first live step a start
+sent right after the save started the default strategy, Solis AI, instead.
+After a save the plant is read again; *last command* is *pending* until the
+plant reports Real-time Control running (checked again on every poll), *ack*
+once it does, and *nak* if it has not within three minutes. A setpoint of 0
+and the switch going off stop the strategy only while Real-time Control is
+the plant's strategy, so the owner's own strategy is never stopped; a save
+that had not yet taken when it was handed back is stopped by the next poll
+if it starts after all.
 
 | Setpoint | Real-time Control |
 |---|---|
@@ -228,9 +229,8 @@ discharge and standby set in power.
 
 **Not proven on a real plant yet.** Open questions:
 
-1. How the portal makes Real-time Control the chosen strategy.
-2. What the plant does when an hour runs out without a renewal.
-3. How fast the inverter follows a save; the portal's detail is a poll of
+1. What the plant does when an hour runs out without a renewal.
+2. How fast the inverter follows a save; the portal's detail is a poll of
    the logger, about every five minutes.
 
 Every live write needs the owner's go-ahead, step by step.

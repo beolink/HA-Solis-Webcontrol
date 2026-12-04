@@ -353,7 +353,7 @@
       "message": "SolisCloud bytte inte läge för Solis AI: {reason}"
     },
     "strategy_not_chosen": {
-      "message": "Solis AI sparades igen, men SolisCloud behöll {chosen} som anläggningens strategi, så ingenting startades. Välj Solis AI i portalens EMS-fönster."
+      "message": "Solis AI:s regel sparades igen, men SolisCloud har fortfarande {chosen} som anläggningens strategi, så ingenting startades. Titta igen om en minut, eller välj Solis AI i portalens EMS-fönster."
     }
   }
 }

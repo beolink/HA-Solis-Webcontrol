@@ -15,6 +15,11 @@ from custom_components.solis_webcontrol.client import PortalError
 from custom_components.solis_webcontrol.const import DURATION_H, RENEW_S
 
 NOW = dt.datetime(2026, 12, 5, 10, 3, 27)
+
+
+@pytest.fixture(autouse=True)
+def _no_wait(monkeypatch):
+    monkeypatch.setattr(ctl, "CONFIRM_WAIT_S", 0)
 RULE = json.loads((pathlib.Path(__file__).parent / "fixtures" / "strategy_rule_realtime.json").read_text())["data"]
 LIMITS = RULE["stationBatterySystemValidation"]
 
@@ -26,9 +31,11 @@ def telemetry(**kw):
 
 
 class FakeClient:
-    def __init__(self, *, strategies=None, rule=None, refuse=None, chosen="ST004", running=True) -> None:
+    def __init__(self, *, strategies=None, rule=None, refuse=None, chosen="ST004", running=True,
+                 save_takes=True) -> None:
         self.calls: list[tuple] = []
         self.chosen, self.running = chosen, running
+        self.save_takes = save_takes
         self._strategies = strategies if strategies is not None else [
             {"strategyTemplateCode": "ST001", "strategyCode": "S001"},
             {"strategyTemplateCode": "ST004", "strategyCode": RULE["strategyCode"]}]
@@ -47,6 +54,8 @@ class FakeClient:
         self.calls.append(("save", body))
         if self.refuse:
             raise PortalError(self.refuse)
+        if self.save_takes:      # as seen live: the save chooses and starts it
+            self.chosen, self.running = body["strategyTemplateCode"], True
 
     async def set_strategy_running(self, station_id, running):
         self.calls.append(("running", running))
@@ -151,44 +160,59 @@ async def test_zero_hands_back_only_what_was_saved() -> None:
     await c.write(-2000, telemetry=telemetry(), now=NOW)
     await c.write(0, telemetry=telemetry(), now=NOW + dt.timedelta(seconds=10))
     assert client.sent()[-1] == ("running", False)
-    # the next command starts the stopped Real-time Control again after saving
+    # the next command is only saved: the save starts it by itself
     await c.write(-2000, telemetry=telemetry(), now=NOW + dt.timedelta(seconds=20))
-    assert [x[0] for x in client.sent()[-2:]] == ["save", "running"] and client.sent()[-1] == ("running", True)
+    assert [x[0] for x in client.sent()[-1:]] == ["save"] and c.result == "ack"
 
 
-async def test_a_stopped_real_time_control_is_started_after_saving() -> None:
-    c, client = controller(FakeClient(running=False))
-    await c.write(-2000, telemetry=telemetry(strategy_running=False), now=NOW)
-    assert [x[0] for x in client.sent()] == ["save", "running"] and client.sent()[-1] == ("running", True)
-    assert c.result == "ack"
-
-
-async def test_another_chosen_strategy_is_never_started() -> None:
-    """What happened live: the save was stored, Solis AI stayed chosen and
-    stopped, and starting then started Solis AI."""
+async def test_a_save_is_never_followed_by_a_start() -> None:
+    """What went wrong live: a start sent right after the save started the
+    default strategy, Solis AI."""
     c, client = controller(FakeClient(chosen="ST001", running=False))
     await c.write(100, telemetry=telemetry(strategy_running=False), now=NOW)
     assert [x[0] for x in client.sent()] == ["save"]
-    assert c.result == "nak" and "ST001" in c.reason
-    # the same setpoint again sends nothing more, and stays a nak
+    assert c.result == "ack" and client.chosen == "ST004"
+
+
+async def test_a_save_not_yet_taken_is_pending_then_acked_by_a_poll() -> None:
+    client = FakeClient(chosen="ST001", running=False, save_takes=False)
+    c, _ = controller(client)
+    await c.write(100, telemetry=telemetry(), now=NOW)
+    assert c.result == "pending" and c.reason == ctl.SAVED_WAITING
+    # the same setpoint asks the plant again, sends nothing
     await c.write(100, telemetry=telemetry(), now=NOW + dt.timedelta(seconds=30))
-    assert [x[0] for x in client.sent()] == ["save"] and c.result == "nak"
-    # neither a setpoint of 0 nor the switch going off stops the owner's strategy
-    await c.write(0, telemetry=telemetry(), now=NOW + dt.timedelta(seconds=60))
-    c.enabled = False
-    await c.release(telemetry=telemetry(), now=NOW + dt.timedelta(seconds=90))
+    assert [x[0] for x in client.sent()] == ["save"] and c.result == "pending"
+    await c.settle(telemetry(strategy_template="ST004", strategy_running=True), NOW + dt.timedelta(seconds=60))
+    assert c.result == "ack"
     assert [x[0] for x in client.sent()] == ["save"]
 
 
-async def test_once_chosen_in_the_portal_the_standing_command_is_started() -> None:
-    client = FakeClient(chosen="ST001", running=False)
+async def test_a_save_that_never_takes_is_a_nak_and_nothing_is_started() -> None:
+    client = FakeClient(chosen="ST001", running=False, save_takes=False)
     c, _ = controller(client)
     await c.write(100, telemetry=telemetry(), now=NOW)
-    assert c.result == "nak"
-    client.chosen = "ST004"
-    await c.write(100, telemetry=telemetry(), now=NOW + dt.timedelta(seconds=30))
-    assert [x[0] for x in client.sent()] == ["save", "running"] and client.sent()[-1] == ("running", True)
-    assert c.result == "ack"
+    later = NOW + dt.timedelta(seconds=ctl.SAVE_SETTLE_S + 1)
+    await c.settle(telemetry(strategy_template="ST001", strategy_running=False), later)
+    assert c.result == "nak" and "ST001" in c.reason
+    # neither a setpoint of 0 nor the switch going off stops the owner's strategy
+    await c.write(0, telemetry=telemetry(), now=later)
+    c.enabled = False
+    await c.release(telemetry=telemetry(), now=later)
+    assert [x[0] for x in client.sent()] == ["save"]
+
+
+async def test_handed_back_before_it_took_it_is_stopped_if_it_starts() -> None:
+    client = FakeClient(chosen="ST001", running=False, save_takes=False)
+    c, _ = controller(client)
+    await c.write(-2000, telemetry=telemetry(), now=NOW)
+    await c.write(0, telemetry=telemetry(), now=NOW + dt.timedelta(seconds=5))
+    assert [x[0] for x in client.sent()] == ["save"]
+    # the portal starts it after all: the next poll stops it
+    await c.settle(telemetry(strategy_template="ST004", strategy_running=True), NOW + dt.timedelta(seconds=60))
+    assert client.sent()[-1] == ("running", False)
+    # and only once
+    await c.settle(telemetry(strategy_template="ST004", strategy_running=True), NOW + dt.timedelta(seconds=120))
+    assert [x[0] for x in client.sent()] == ["save", "running"]
 
 
 async def test_switching_off_hands_back_and_nothing_when_nothing_was_saved() -> None:

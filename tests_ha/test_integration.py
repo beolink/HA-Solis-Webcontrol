@@ -151,7 +151,10 @@ class ChosenPortal(FakePortal):
         return sta
 
 
-async def test_switch_on_sends_what_ems_asks_as_real_time_control(hass: HomeAssistant) -> None:
+async def test_switch_on_sends_what_ems_asks_as_real_time_control(hass: HomeAssistant, monkeypatch) -> None:
+    from custom_components.solis_webcontrol import control
+
+    monkeypatch.setattr(control, "CONFIRM_WAIT_S", 0)
     FakePortal.instances.clear()
     entry = _entry()
     entry.add_to_hass(hass)
@@ -383,10 +386,11 @@ class RealtimePortal(StrategyPortal):
 
     choose_on_save = False
     chosen = "ST004"
+    status = 0
 
     async def station_detail(self, station_id):
         sta = await super().station_detail(station_id)
-        sta["smartEnergyConfig"] = dict(sta.get("smartEnergyConfig") or {}, strategyStatus=0,
+        sta["smartEnergyConfig"] = dict(sta.get("smartEnergyConfig") or {}, strategyStatus=RealtimePortal.status,
                                         currStrategyTemplateCode=RealtimePortal.chosen)
         return sta
 
@@ -395,18 +399,23 @@ class RealtimePortal(StrategyPortal):
 
     async def save_rule(self, station_id, body):
         await super().save_rule(station_id, body)
-        if RealtimePortal.choose_on_save:
+        if RealtimePortal.choose_on_save:   # as seen live: chosen and started
             RealtimePortal.chosen = body["strategyTemplateCode"]
+            RealtimePortal.status = 1
 
 
 async def _solis_ai_on_from_real_time_control(hass: HomeAssistant, *, chosen_on_save: bool):
     import pytest
     from homeassistant.exceptions import HomeAssistantError
 
+    from custom_components.solis_webcontrol import control
+    control.CONFIRM_WAIT_S = 0
+
     StrategyPortal.switched = []
     StrategyPortal.saved = []
     StrategyPortal.agreement = False
     RealtimePortal.chosen = "ST004"
+    RealtimePortal.status = 0
     RealtimePortal.choose_on_save = chosen_on_save
     entry = _entry()
     entry.add_to_hass(hass)
@@ -425,10 +434,10 @@ async def _solis_ai_on_from_real_time_control(hass: HomeAssistant, *, chosen_on_
             assert err.value.translation_key == "strategy_not_chosen"
 
 
-async def test_solis_ai_is_saved_again_and_started_once_chosen(hass: HomeAssistant) -> None:
+async def test_solis_ai_saved_again_starts_by_itself_and_no_start_is_sent(hass: HomeAssistant) -> None:
     await _solis_ai_on_from_real_time_control(hass, chosen_on_save=True)
     assert StrategyPortal.saved == ["ST001"]
-    assert StrategyPortal.switched == [True]
+    assert StrategyPortal.switched == []
 
 
 async def test_solis_ai_not_chosen_after_saving_is_not_started(hass: HomeAssistant) -> None:
