@@ -168,8 +168,19 @@ bundle (`index-CdxB3iBQ.js`, read 2026-12-04) and the plant show:
   (0; presumably the time left of a real-time command). Starting then
   started Solis AI.
 
-So the likely rule is that a save chooses the strategy only while the plant's
-EMS is running, and a save while stopped only stores the rule. Not verified.
+**Verified 2026-12-04 23:58:** saving Real-time Control (Standby, an hour)
+from the portal's own EMS window, with the plant's EMS stopped, made ST004
+the chosen strategy *and* started it: the card's EMS switch went on, the
+rule's `status` became 1 ("启用"), and the station detail showed
+`touscdStrategyTemplate` / `currStrategyTemplateCode` ST004,
+`strategyStatus` 1 and `currStrategyRemainSeconds` 3542. The page sends only
+`/seng/saveRule/check` and `/seng/stationStrategy/saveRule` (its
+third-party question's answer is not sent; `W()` ignores it); it never calls
+`runtime/switch` after a save. So a save chooses and starts the strategy by
+itself, a little later than the answer. The integration's first save
+(22:55) was undone by its own `runtime/switch` 1 sent right after it: at
+that moment the plant's strategy was still the default ST001, so Solis AI
+was started and the real-time rule was left disabled.
 
 Real-time Control (ST004, the page's `fastControl` form): `actions` A001
 Charge, A002 Discharge, A003 Standby (`deviceActionVos` / `realTimeActions`);
