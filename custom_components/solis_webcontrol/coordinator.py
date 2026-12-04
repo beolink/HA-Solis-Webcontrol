@@ -57,6 +57,8 @@ class SolisCoordinator(DataUpdateCoordinator[SolisData]):
         self.inverter_id = str(entry.data[CONF_INVERTER_ID])
         self.control = Controller(client, self.inverter_id, config.get(CONF_CID_MAP, DEFAULT_CID_MAP))
         self.failures = 0
+        # Set by entity.register_inverter before the platforms load.
+        self.inverter_device_id: str | None = None
 
     def _telemetry(self) -> parse.Telemetry | None:
         return self.data.telemetry if self.data else None

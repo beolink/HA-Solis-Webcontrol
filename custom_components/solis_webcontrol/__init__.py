@@ -23,6 +23,7 @@ from homeassistant.util import dt as dt_util
 from .client import SolisWebClient
 from .const import CONF_DASHBOARD, CONF_PASSWORD, CONF_USERNAME, DASHBOARD_PENDING
 from .coordinator import SolisCoordinator
+from .entity import register_inverter
 
 PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.SWITCH, Platform.NUMBER]
 
@@ -42,6 +43,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SolisConfigEntry) -> boo
     coordinator = SolisCoordinator(hass, entry, client)
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
+    register_inverter(hass, coordinator)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_options_changed))
     if entry.options.get(CONF_DASHBOARD) or entry.entry_id in hass.data.get(DASHBOARD_PENDING, ()):

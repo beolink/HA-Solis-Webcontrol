@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1 (unreleased)
+
+* The battery and the data logger are linked to the inverter by its device
+  id. Home Assistant 2026.12 warns about the older way, which stops working
+  in 2027.8; older cores keep it.
+
 ## 0.2.0 (unreleased)
 
 * Three devices with model, model code, serial number and firmware: the
