@@ -29,6 +29,7 @@ import hashlib
 import hmac
 import json
 import logging
+import re
 import secrets
 import time
 from email.utils import formatdate
@@ -45,6 +46,14 @@ _LOGGER = logging.getLogger(__name__)
 _WEB_KEY_PARTS = ("NTcwNDM4MzUzNjYwNGE4Yg==", "Yjk0YzgzZWJjMDU5YWE4Yw==")
 
 SESSION_GONE = "Z0001"
+#: The portal's page sends the theme it shows (light or dark) with every
+#: request, and SolisCloud refuses a settings change made in the other theme
+#: than the one the settings were saved in ("You have saved settings in the
+#: dark theme. Please switch dark theme to configure"). Dark is what the
+#: plant this was built for answers to; a refusal naming the other theme
+#: switches the client over and the request is sent once more.
+DEFAULT_THEME = "dark"
+_THEME_REFUSAL = re.compile(r"\b(dark|light) theme\b", re.IGNORECASE)
 # Login answers that are not a wrong password: the account must confirm a
 # code by e-mail or SMS, or activate its e-mail, before the portal lets it in.
 VERIFICATION_CODES = {"3", "4", "5"}
@@ -119,7 +128,16 @@ def prepare_body(body: dict[str, Any], *, now_ms: int, utc_offset_h: float) -> d
     return out
 
 
-def signed_headers(path: str, raw: bytes, *, date: str, device_id: str, token: str | None) -> dict[str, str]:
+def theme_asked_for(answer: Any) -> str | None:
+    """The theme a refusal asks for, or None when it is no theme refusal."""
+    if not isinstance(answer, dict) or str(answer.get("code")) == "0":
+        return None
+    found = _THEME_REFUSAL.search(str(answer.get("msg") or ""))
+    return found.group(1).lower() if found else None
+
+
+def signed_headers(path: str, raw: bytes, *, date: str, device_id: str, token: str | None,
+                   theme: str = DEFAULT_THEME) -> dict[str, str]:
     md5 = content_md5(raw)
     headers = {
         "Content-MD5": md5,
@@ -131,6 +149,7 @@ def signed_headers(path: str, raw: bytes, *, date: str, device_id: str, token: s
         "Version": PORTAL_VERSION,
         "platform": "Web",
         "X-Cloud-Platform": "GLY",
+        "X-Theme": theme,
     }
     if token:
         headers["token"] = token
@@ -188,6 +207,7 @@ class SolisWebClient:
         self._logged_in = False
         self._device_id = secrets.token_hex(32)
         self._lock = asyncio.Lock()
+        self._theme = DEFAULT_THEME
 
     @property
     def logged_in(self) -> bool:
@@ -197,7 +217,7 @@ class SolisWebClient:
         prepared = prepare_body(body, now_ms=int(time.time() * 1000), utc_offset_h=self._utc_offset_h)
         raw = body_bytes(prepared)
         headers = signed_headers(path, raw, date=formatdate(usegmt=True), device_id=self._device_id,
-                                 token=self._token)
+                                 token=self._token, theme=self._theme)
         try:
             async with self._session.post(f"{PORTAL_BASE}{path}", data=raw, headers=headers,
                                           timeout=TIMEOUT) as resp:
@@ -244,6 +264,11 @@ class SolisWebClient:
             if isinstance(answer, dict) and str(answer.get("code")) == SESSION_GONE:
                 _LOGGER.debug("Portal session gone on %s; logging in again", path)
                 await self._login()
+                answer = await self._post(path, body)
+            theme = theme_asked_for(answer)
+            if theme is not None and theme != self._theme:
+                _LOGGER.debug("Portal wants the %s theme on %s; sending it again so", theme, path)
+                self._theme = theme
                 answer = await self._post(path, body)
             return unwrap(answer)
 

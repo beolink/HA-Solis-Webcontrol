@@ -134,3 +134,47 @@ async def test_write_cid_reads_the_per_command_verdict() -> None:
     assert body["deviceId"] == "9" and body["deviceType"] == "inverter"
     with pytest.raises(c.PortalError, match="inverter refused"):
         await client.write_cid("9", 5948, "11")
+
+
+_DARK_REFUSAL = {"code": "1", "msg": "You have saved settings in the dark theme. Please switch dark theme \n"
+                                     "to configure(App: Me->Theme->Dark. Web:Top Nav Bar->Dark) "}
+
+
+def test_theme_refusals_are_told_apart() -> None:
+    assert c.theme_asked_for(_DARK_REFUSAL) == "dark"
+    assert c.theme_asked_for({"code": "1", "msg": "saved in the light theme"}) == "light"
+    assert c.theme_asked_for({"code": "0", "msg": "dark theme"}) is None
+    assert c.theme_asked_for({"code": "1", "msg": "other"}) is None
+
+
+async def test_the_strategy_switch_goes_in_the_dark_theme() -> None:
+    session = FakeSession({
+        "/user/login2": [{"code": "0", "data": {"token": "t"}}],
+        "/seng/stationStrategy/runtime/switch": [{"code": "0", "data": None}],
+    })
+    client = c.SolisWebClient(session, "owner", "pw")
+    await client.set_strategy_running("7", False)
+    path, body, headers = session.sent[1]
+    assert path == "/seng/stationStrategy/runtime/switch"
+    assert body["stationId"] == "7" and body["targetStatus"] == 0 and headers["X-Theme"] == "dark"
+
+
+async def test_a_refusal_naming_the_other_theme_is_sent_again_in_it() -> None:
+    session = FakeSession({
+        "/user/login2": [{"code": "0", "data": {}}],
+        "/seng/stationStrategy/runtime/switch": [{"code": "1", "msg": "You have saved settings in the light theme."},
+                                                 {"code": "0", "data": None}],
+    })
+    client = c.SolisWebClient(session, "owner", "pw")
+    await client.set_strategy_running("7", True)
+    themes = [h["X-Theme"] for p, _b, h in session.sent if p.startswith("/seng")]
+    assert themes == ["dark", "light"]
+    # the same refusal twice is not sent a third time
+    session.answers["/seng/stationStrategy/runtime/switch"] = [
+        {"code": "1", "msg": "saved in the dark theme"}, {"code": "1", "msg": "saved in the light theme"}]
+    try:
+        await client.set_strategy_running("7", True)
+    except c.PortalError as err:
+        assert "light theme" in str(err)
+    else:
+        raise AssertionError("expected a refusal")
