@@ -86,6 +86,8 @@ class SolisTransport(Protocol):
     async def write_cid(self, inverter_id: str, cid: int, value: str, old: str | None = None) -> None: ...
     async def strategy_check(self, station_id: str) -> dict[str, Any]: ...
     async def set_strategy_running(self, station_id: str, running: bool) -> None: ...
+    async def strategies(self, station_id: str, touscd_version: Any = "") -> list[dict[str, Any]]: ...
+    async def strategy_rule(self, station_id: str, strategy_code: str, touscd_version: Any = "") -> dict[str, Any]: ...
 
 
 def web_key() -> str:
@@ -325,3 +327,19 @@ class SolisWebClient:
         charge and discharge schedules to the inverter."""
         await self.call("/seng/stationStrategy/runtime/switch",
                         {"stationId": str(station_id), "targetStatus": 1 if running else 0})
+
+    async def strategies(self, station_id: str, touscd_version: Any = "") -> list[dict[str, Any]]:
+        """The strategies the portal's EMS window offers this plant (Solis AI,
+        Peak-Valley Arbitrage, scheduled plans, real-time control ...), each
+        with its ``strategyCode`` and ``strategyTemplateCode``. Read only."""
+        data = await self.call("/seng/stationStrategies", {
+            "stationId": str(station_id), "touscdVersion": touscd_version, "scene": "v2"})
+        return [d for d in data if isinstance(d, dict)] if isinstance(data, list) else []
+
+    async def strategy_rule(self, station_id: str, strategy_code: str, touscd_version: Any = "") -> dict[str, Any]:
+        """A strategy's saved rule as the EMS window loads it before showing
+        its form: for real-time control the actions it offers
+        (``deviceActionVos``) and the battery's limits. Read only."""
+        data = await self.call("/seng/stationStrategy/rule", {
+            "stationId": str(station_id), "strategyCode": str(strategy_code), "touscdVersion": touscd_version})
+        return data if isinstance(data, dict) else {}
