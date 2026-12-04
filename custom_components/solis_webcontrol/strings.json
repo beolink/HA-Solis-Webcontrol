@@ -1,0 +1,203 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "SolisCloud login (web portal)",
+        "description": "Temporary bridge: logs in to www.soliscloud.com like the web page does, with the plant owner's login, until Solis grants official API access. The password is stored in Home Assistant so the integration can log in again. {portal_message}",
+        "data": {
+          "username": "User name or e-mail",
+          "password": "Password",
+          "prefix": "Entity prefix"
+        },
+        "data_description": {
+          "prefix": "Entities are named sensor.<prefix>_soc and so on; EMS Steward finds them by this prefix."
+        }
+      },
+      "station": {
+        "title": "Choose the plant",
+        "data": {
+          "station_id": "Plant"
+        }
+      },
+      "inverter": {
+        "title": "Choose the inverter",
+        "data": {
+          "inverter_id": "Inverter"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Log in to SolisCloud again",
+        "description": "The portal refused the stored login. {portal_message}",
+        "data": {
+          "username": "User name or e-mail",
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "The portal refused the user name or password.",
+      "account_verification": "The portal wants the account verified (code by e-mail or SMS). Log in once on www.soliscloud.com, then try again.",
+      "cannot_connect": "Could not reach the SolisCloud portal.",
+      "no_stations": "The account has no plants."
+    },
+    "abort": {
+      "already_configured": "This inverter is already set up.",
+      "reauth_successful": "Logged in again.",
+      "cannot_connect": "Could not reach the SolisCloud portal.",
+      "no_inverters": "The plant has no inverter."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Settings",
+        "data": {
+          "scan_interval": "Poll interval",
+          "cid_map": "Control map"
+        },
+        "data_description": {
+          "scan_interval": "How often the portal is read. The logger reports about every five minutes.",
+          "cid_map": "Which remote-control commands this inverter takes. None refuses all control. Unverified on real hardware: see the README before choosing one."
+        }
+      }
+    }
+  },
+  "selector": {
+    "cid_map": {
+      "options": {
+        "tou_v2": "Time-of-use slots, six slots (HMI 4B00 and later)",
+        "none": "None (control refused)"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "soc": {
+        "name": "Battery SoC"
+      },
+      "battery_power": {
+        "name": "Battery power"
+      },
+      "grid_power": {
+        "name": "Grid power"
+      },
+      "solar_power": {
+        "name": "Solar power"
+      },
+      "consumption_power": {
+        "name": "House consumption"
+      },
+      "backup_load_power": {
+        "name": "Backup load"
+      },
+      "inverter_ac_power": {
+        "name": "Inverter AC power"
+      },
+      "battery_capacity": {
+        "name": "Battery capacity"
+      },
+      "max_charge_power": {
+        "name": "Max charge power"
+      },
+      "max_discharge_power": {
+        "name": "Max discharge power"
+      },
+      "battery_voltage": {
+        "name": "Battery voltage"
+      },
+      "battery_current": {
+        "name": "Battery current"
+      },
+      "battery_soh": {
+        "name": "Battery health"
+      },
+      "battery_state": {
+        "name": "Battery state",
+        "state": {
+          "charging": "Charging",
+          "discharging": "Discharging",
+          "standby": "Standby",
+          "offline": "Offline"
+        }
+      },
+      "overdischarge_soc": {
+        "name": "Over-discharge SoC"
+      },
+      "storage_mode": {
+        "name": "Storage mode"
+      },
+      "inverter_temperature": {
+        "name": "Inverter temperature"
+      },
+      "last_update": {
+        "name": "Last sample"
+      },
+      "solar_energy_today": {
+        "name": "Solar energy today"
+      },
+      "grid_import_today": {
+        "name": "Grid import today"
+      },
+      "grid_export_today": {
+        "name": "Grid export today"
+      },
+      "battery_charge_today": {
+        "name": "Battery charge today"
+      },
+      "battery_discharge_today": {
+        "name": "Battery discharge today"
+      },
+      "consumption_today": {
+        "name": "Consumption today"
+      },
+      "solar_energy_total": {
+        "name": "Solar energy total"
+      },
+      "grid_import_total": {
+        "name": "Grid import total"
+      },
+      "grid_export_total": {
+        "name": "Grid export total"
+      },
+      "battery_charge_total": {
+        "name": "Battery charge total"
+      },
+      "battery_discharge_total": {
+        "name": "Battery discharge total"
+      },
+      "consumption_total": {
+        "name": "Consumption total"
+      },
+      "last_command": {
+        "name": "Last command",
+        "state": {
+          "idle": "Idle",
+          "pending": "Pending",
+          "ack": "Accepted",
+          "nak": "Refused"
+        }
+      }
+    },
+    "binary_sensor": {
+      "online": {
+        "name": "Online"
+      },
+      "following": {
+        "name": "Following commands"
+      }
+    },
+    "number": {
+      "battery_power_setpoint": {
+        "name": "Battery power setpoint"
+      },
+      "grid_power_limit": {
+        "name": "Grid import limit"
+      }
+    },
+    "switch": {
+      "control_enabled": {
+        "name": "Control enabled"
+      }
+    }
+  }
+}

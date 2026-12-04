@@ -1,0 +1,112 @@
+# The SolisCloud web portal, as the integration uses it
+
+Mapped 2026-12-04 from the portal's own JavaScript bundle (public, served from
+`ui-cdn.soliscloud.com/prd-solis/solis/prd-solis-web-v4/`, page version
+5.3.141) and from the request paths and response fields a logged-in portal
+page fetched. No cookie, token or password was read from a browser.
+
+## Transport
+
+* Base: `https://www.soliscloud.com/api`. Every call is `POST <base><path>`
+  with a JSON body (a few are GET; none used here).
+* The page adds `localTime` (ms since epoch), `localTimeZone` (UTC offset in
+  hours) and `language` ("2" = English, "12" = Swedish) to every body, trims
+  strings and drops empty and null values.
+* Headers:
+  * `Content-MD5`: base64 of the MD5 of the exact body bytes.
+  * `Time`: the date in RFC 1123 GMT (`new Date().toGMTString()`).
+  * `Authorization`: `WEB 2424:` + base64(HMAC-SHA1(key, `"POST\n" + md5 +
+    "\napplication/json\n" + time + "\n" + path)`), where `path` is the path
+    without `/api` (`/station/detailMix`). This is the official API's scheme
+    with the web client's key id 2424. The key itself is in the page bundle
+    (two base64 halves), the same for every visitor.
+  * `Content-Type: application/json;charset=UTF-8`, `language`, `Device-Id`
+    (64 random hex characters, kept per browser), `Version: 5.3.141`,
+    `platform: Web`, `X-Cloud-Platform: GLY`.
+* Verified 2026-12-04 without logging in: a request signed this way gets
+  `Z0001` ("Required request header 'token' ... is not present"), the same
+  request with a wrong key gets HTTP 403 "wrong sign".
+* Answers: `{"success", "code", "msg", "data", "traceId"}`. `code` "0" is
+  good. `Z0001` means no session (log in again). The portal's page also
+  treats B0049, B0054, B0053, 3, 4, 5, B0212, M0010, 401, B0791, B0820 and
+  B0604 specially.
+
+## Login
+
+`POST /user/login2` with `{"userInfo": <user name or e-mail>, "passWord":
+md5hex(trimmed password), "yingZhenType": 1}`.
+
+* `code` "0": logged in. The session is a cookie; the answer's `data` (the
+  user) also carries a `token`, which the page drops before it stores the user
+  (it relies on the cookie). The integration keeps the cookie and sends the
+  token as the `token` header when there is one.
+* "3", "4": a verification code (e-mail or SMS) is needed; "5": the e-mail
+  must be activated; B0212, M0010: account messages. After more than five
+  failed logins the page asks for a captcha, so the integration never retries
+  a refused login on its own (Home Assistant's re-authentication flow takes
+  over).
+
+## Reading
+
+| Path | Body | What it gives |
+|---|---|---|
+| `/station/list` | `pageNo, pageSize, states:"0", stationType:"1", selectAreaValue:[], dataNumber:0` | `data.page.records[]`: `id` (19 digits, as a string), `stationName`, `capacity`/`capacityStr`, live summary |
+| `/inverter/listV2` | `stationType:0, currentPage:1, pageSize, pageNo:1, stationId` | `data.page.records[]`: `id`, `sn`, `model`, `state` |
+| `/station/detailMix` | `id, sence:"v2", needCheckSingleInverter:false` | the plant's flow (about 500 fields) |
+| `/inverter/detail` | `id` | the inverter (about 800 fields) |
+
+Fields used, each with its unit in `<field>Str` ("kW", "W", "kWh" ...):
+
+| Field (inverter detail) | Meaning | Seen live |
+|---|---|---|
+| `dataTimestamp` | sample time, ms, string | logger reports about every 5 min |
+| `batteryCapacitySoc` | SoC % | 20 |
+| `batteryPower` + `batteryDirection` | battery power and direction: 1 charging, 2 discharging, 3 standby, 4 offline (the page's own reading) | 0, 3 |
+| `psum` | grid power, + export, − import | −5.199 kW with the house at 5.149 kW |
+| `familyLoadPower` | house load | 5.149 kW |
+| `dcPac` | PV (DC input) power | 0 at night |
+| `pac` | inverter AC output | 0 |
+| `bypassLoadPower` | backup port load | 0 |
+| `storageBatteryVoltage`, `storageBatteryCurrent` | battery V, A | 412.2 V |
+| `batteryHealthSoh` | SoH % | 100 |
+| `batteryCMaxiSet`, `batteryDMaxiSet` | battery charge/discharge current limits, A | 50, 50 |
+| `socDischargeSet` | over-discharge SoC % | 20 |
+| `energyStorageControl` | storage mode code (cid 636) | "21" |
+| `eToday`, `eTotal` | PV energy | |
+| `gridPurchased{Today,Total}Energy`, `gridSell{Today,Total}Energy` | grid energy | |
+| `batteryToday{Charge,Discharge}Energy`, `batteryTotal{Charge,Discharge}Energy` | battery energy | |
+| `homeLoad{Today,Total}Energy` | house energy | |
+| `machine`, `model`, `hmiVersionAll`, `dspmVersionAll` | model, firmware | S6-EH3P12K-H-EU, model 3319, HMI 2204 |
+
+The station detail has the same flow under `power` (PV), `psum`,
+`familyLoadPower`, `batteryPower`, `batteryPercent`, `batteryDirection`, and the
+day's energy under `dayEnergy`, `gridPurchasedDayEnergy`, `gridSellDayEnergy`,
+`batteryChargeEnergy`, `batteryDischargeEnergy`, `homeLoadEnergy`. Its battery
+lifetime totals read 0 where the inverter's do not.
+
+## Remote control (not yet exercised)
+
+From the page bundle (`index-C9ZwvfpT.js`, `index-zDJfFNDr.js`):
+
+| Path | Body | Purpose |
+|---|---|---|
+| `/command/remoteControl/rightAndPass` | `deviceId, deviceTypeV2, collectorId` | whether the account may control the device |
+| `/device/control/webTree` | `deviceId, deviceType:"inverter"` | the tree of controllable items for this inverter (`id` = cid, `widgetType`, `registerAddrRead`, show rules) |
+| `/device/atReadBatch` | `cids:"a,b,c", deviceId, deviceType:"inverter"` | current values: `data[] = {cid, msg, yuanzhi}` |
+| `/device/atRead` | `cid, deviceId, deviceType` | one value |
+| `/device/atCommand` | `cid, value, deviceId, deviceType:"inverter"` (+ `yuanzhi`, the old value) | write one value; success is `code` "0" and `data[0].code` "0" |
+| `/device/atControlBatch` | | several values at once |
+| `/device/checkPassWord`, `/device/changePassWord` | `passWord` (md5), `cid` | a 4-digit device password some items ask for |
+
+Opening "Inverter control" in the portal for this plant first showed a notice
+that the device takes part in **SolisCloud Dispatch** (grid optimisation
+scheduling; "manual actions may override the optimized settings"), then a
+**disclaimer** the owner must accept. It was declined, so the tree of cids for
+this inverter has not been read.
+
+The cids the integration's `tou_v2` map uses come from hultenvp/solis-sensor
+and mkuthan/solis-cloud-control (official API, HMI 4B00 and later):
+636 storage mode; slot 1 charge time 5946, current 5948, SOC 5928; slot 1
+discharge time 5964, current 5967, SOC 5965. The inverter seen reports HMI
+2204, which those projects do not classify; the map must be confirmed against
+the portal's tree before control is used.

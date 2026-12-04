@@ -1,0 +1,27 @@
+{
+ "_note": "Recorded from the SolisCloud web portal 2026-12-04 18:14 local time (night, battery at its floor). Only the fields the integration reads; ids, serial, names and addresses replaced.",
+ "success": true,
+ "code": "0",
+ "msg": "success",
+ "data": {
+  "stationStatusVo": {
+   "all": 1,
+   "normal": 1,
+   "fault": 0,
+   "offline": 0
+  },
+  "page": {
+   "records": [
+    {
+     "id": "1000000000000000001",
+     "stationName": "Test plant",
+     "capacity": 10,
+     "capacityStr": "kWp",
+     "state": 1,
+     "inverterCount": 1
+    }
+   ],
+   "total": 1
+  }
+ }
+}

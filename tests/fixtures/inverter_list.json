@@ -1,0 +1,24 @@
+{
+ "_note": "Recorded from the SolisCloud web portal 2026-12-04 18:14 local time (night, battery at its floor). Only the fields the integration reads; ids, serial, names and addresses replaced.",
+ "success": true,
+ "code": "0",
+ "msg": "success",
+ "data": {
+  "page": {
+   "records": [
+    {
+     "id": "1000000000000000002",
+     "sn": "TESTSN0000000000",
+     "stationId": "1000000000000000001",
+     "model": "3319",
+     "productModel": "3319",
+     "state": 1,
+     "power": 12,
+     "powerStr": "kW"
+    }
+   ],
+   "total": 1
+  },
+  "mpptSwitch": 0
+ }
+}

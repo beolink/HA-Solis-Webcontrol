@@ -1,0 +1,55 @@
+"""Solis Webcontrol: a Solis hybrid inverter through the SolisCloud web portal.
+
+A temporary bridge until Solis grants access to the official SolisCloud API.
+It logs in to www.soliscloud.com with the plant owner's user name and
+password, the way the portal's own page does (client.py, PROTOCOL.md), and
+publishes the telemetry EMS Steward reads under its contract names
+(``sensor.{prefix}_soc``, ``_battery_power``, ``_grid_power``,
+``_solar_power``, ``_consumption_power``).
+
+It also takes the EMS inverter contract's setpoint
+(``number.{prefix}_battery_power_setpoint``) and writes it as a time-of-use
+slot (control.py), only while ``switch.{prefix}_control_enabled`` is on.
+"""
+
+from __future__ import annotations
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import Platform
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.aiohttp_client import async_create_clientsession
+from homeassistant.util import dt as dt_util
+
+from .client import SolisWebClient
+from .const import CONF_PASSWORD, CONF_USERNAME
+from .coordinator import SolisCoordinator
+
+PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.SWITCH, Platform.NUMBER]
+
+type SolisConfigEntry = ConfigEntry[SolisCoordinator]
+
+
+def utc_offset_h() -> float:
+    offset = dt_util.now().utcoffset()
+    return offset.total_seconds() / 3600 if offset else 0.0
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: SolisConfigEntry) -> bool:
+    # A session of its own: the portal's cookie must not sit in Home
+    # Assistant's shared session.
+    client = SolisWebClient(async_create_clientsession(hass), entry.data[CONF_USERNAME],
+                            entry.data[CONF_PASSWORD], utc_offset_h=utc_offset_h())
+    coordinator = SolisCoordinator(hass, entry, client)
+    await coordinator.async_config_entry_first_refresh()
+    entry.runtime_data = coordinator
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_on_unload(entry.add_update_listener(_options_changed))
+    return True
+
+
+async def _options_changed(hass: HomeAssistant, entry: SolisConfigEntry) -> None:
+    await hass.config_entries.async_reload(entry.entry_id)
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: SolisConfigEntry) -> bool:
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

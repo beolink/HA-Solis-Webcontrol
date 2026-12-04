@@ -1,0 +1,203 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Inloggning till SolisCloud (webbportalen)",
+        "description": "Tillfällig brygga: loggar in på www.soliscloud.com som webbsidan gör, med anläggningsägarens inloggning, tills Solis ger tillgång till det officiella API:t. Lösenordet sparas i Home Assistant så att integrationen kan logga in igen. {portal_message}",
+        "data": {
+          "username": "Användarnamn eller e-post",
+          "password": "Lösenord",
+          "prefix": "Prefix för entiteter"
+        },
+        "data_description": {
+          "prefix": "Entiteterna heter sensor.<prefix>_soc och så vidare; EMS Steward hittar dem på prefixet."
+        }
+      },
+      "station": {
+        "title": "Välj anläggning",
+        "data": {
+          "station_id": "Anläggning"
+        }
+      },
+      "inverter": {
+        "title": "Välj växelriktare",
+        "data": {
+          "inverter_id": "Växelriktare"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Logga in på SolisCloud igen",
+        "description": "Portalen nekade den sparade inloggningen. {portal_message}",
+        "data": {
+          "username": "Användarnamn eller e-post",
+          "password": "Lösenord"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Portalen nekade användarnamnet eller lösenordet.",
+      "account_verification": "Portalen vill att kontot verifieras (kod via e-post eller sms). Logga in en gång på www.soliscloud.com och försök sedan igen.",
+      "cannot_connect": "Kunde inte nå SolisCloud-portalen.",
+      "no_stations": "Kontot har inga anläggningar."
+    },
+    "abort": {
+      "already_configured": "Den här växelriktaren är redan tillagd.",
+      "reauth_successful": "Inloggad igen.",
+      "cannot_connect": "Kunde inte nå SolisCloud-portalen.",
+      "no_inverters": "Anläggningen har ingen växelriktare."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Inställningar",
+        "data": {
+          "scan_interval": "Avläsningsintervall",
+          "cid_map": "Styrkarta"
+        },
+        "data_description": {
+          "scan_interval": "Hur ofta portalen läses. Loggern rapporterar ungefär var femte minut.",
+          "cid_map": "Vilka fjärrstyrningskommandon växelriktaren tar emot. Ingen nekar all styrning. Inte provat på riktig hårdvara: läs README innan du väljer."
+        }
+      }
+    }
+  },
+  "selector": {
+    "cid_map": {
+      "options": {
+        "tou_v2": "Tidsluckor, sex luckor (HMI 4B00 och senare)",
+        "none": "Ingen (styrning nekas)"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "soc": {
+        "name": "Batteriets laddning"
+      },
+      "battery_power": {
+        "name": "Batteriets effekt"
+      },
+      "grid_power": {
+        "name": "Näteffekt"
+      },
+      "solar_power": {
+        "name": "Soleffekt"
+      },
+      "consumption_power": {
+        "name": "Husets förbrukning"
+      },
+      "backup_load_power": {
+        "name": "Reservlast"
+      },
+      "inverter_ac_power": {
+        "name": "Växelriktarens AC-effekt"
+      },
+      "battery_capacity": {
+        "name": "Batteriets kapacitet"
+      },
+      "max_charge_power": {
+        "name": "Största laddeffekt"
+      },
+      "max_discharge_power": {
+        "name": "Största urladdningseffekt"
+      },
+      "battery_voltage": {
+        "name": "Batteriets spänning"
+      },
+      "battery_current": {
+        "name": "Batteriets ström"
+      },
+      "battery_soh": {
+        "name": "Batteriets hälsa"
+      },
+      "battery_state": {
+        "name": "Batteriets tillstånd",
+        "state": {
+          "charging": "Laddar",
+          "discharging": "Laddar ur",
+          "standby": "Vilar",
+          "offline": "Frånkopplat"
+        }
+      },
+      "overdischarge_soc": {
+        "name": "Lägsta laddnivå"
+      },
+      "storage_mode": {
+        "name": "Lagringsläge"
+      },
+      "inverter_temperature": {
+        "name": "Växelriktarens temperatur"
+      },
+      "last_update": {
+        "name": "Senaste mätning"
+      },
+      "solar_energy_today": {
+        "name": "Solenergi i dag"
+      },
+      "grid_import_today": {
+        "name": "Köpt el i dag"
+      },
+      "grid_export_today": {
+        "name": "Såld el i dag"
+      },
+      "battery_charge_today": {
+        "name": "Batteriladdning i dag"
+      },
+      "battery_discharge_today": {
+        "name": "Batteriurladdning i dag"
+      },
+      "consumption_today": {
+        "name": "Förbrukning i dag"
+      },
+      "solar_energy_total": {
+        "name": "Solenergi totalt"
+      },
+      "grid_import_total": {
+        "name": "Köpt el totalt"
+      },
+      "grid_export_total": {
+        "name": "Såld el totalt"
+      },
+      "battery_charge_total": {
+        "name": "Batteriladdning totalt"
+      },
+      "battery_discharge_total": {
+        "name": "Batteriurladdning totalt"
+      },
+      "consumption_total": {
+        "name": "Förbrukning totalt"
+      },
+      "last_command": {
+        "name": "Senaste kommando",
+        "state": {
+          "idle": "Vilar",
+          "pending": "Väntar",
+          "ack": "Godtaget",
+          "nak": "Nekat"
+        }
+      }
+    },
+    "binary_sensor": {
+      "online": {
+        "name": "Uppkopplad"
+      },
+      "following": {
+        "name": "Följer kommandon"
+      }
+    },
+    "number": {
+      "battery_power_setpoint": {
+        "name": "Börvärde för batteriets effekt"
+      },
+      "grid_power_limit": {
+        "name": "Gräns för köpt effekt"
+      }
+    },
+    "switch": {
+      "control_enabled": {
+        "name": "Styrning på"
+      }
+    }
+  }
+}

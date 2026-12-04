@@ -1,0 +1,166 @@
+# Solis Webcontrol
+
+A Home Assistant integration that reads a Solis hybrid inverter (and, later,
+steers its battery) through the **SolisCloud web portal**, logged in with the
+plant owner's user name and password.
+
+> [!WARNING]
+> **Temporary. This uses the web portal, not an API.**
+> It talks to www.soliscloud.com the way the portal's own web page does. That
+> is not an interface Solis offers to integrations, and it is meant to be
+> replaced: by the official SolisCloud API once Solis grants access (requested
+> 2026-12-04), and preferably by a local connection (Modbus over RS485, or a
+> Solarman logger stick), which needs no cloud at all.
+>
+> Know the risks before you install it:
+>
+> * **Terms of service.** Automated use of the web portal is not something
+>   Solis has agreed to. The account could be limited or blocked.
+> * **Fragile.** Solis can change the portal, its signing or its login at any
+>   time, and this stops working without warning. Expect breakage.
+> * **The password is stored in Home Assistant.** The portal hands out no
+>   token that outlives a session, so the owner's SolisCloud password is kept
+>   in the config entry (`.storage/core.config_entries`, plain text) to log in
+>   again. Anyone with access to Home Assistant's files or backups can read
+>   it. Use it only on a Home Assistant you trust, and change the password
+>   when you stop using the integration.
+> * **Too many failed logins** make the portal ask for a captcha. The
+>   integration does not retry a refused login; it asks you to log in again.
+
+## What it does
+
+* Logs in like the portal (`/user/login2`, MD5 of the password, signed
+  requests) and reads the inverter and the plant every 60 s (adjustable,
+  30 s at the least). After a failure the pause doubles, up to 15 minutes.
+  The logger itself reports about every five minutes.
+* Publishes the telemetry under the names EMS Steward reads, with a prefix of
+  your choice (`solis` by default).
+* Has the EMS inverter contract's control entities, **off by default and not
+  yet run against a real inverter** (see Control below).
+
+The details of the portal are in [PROTOCOL.md](PROTOCOL.md).
+
+## Install
+
+HACS: add this repository as a custom repository (Integration), install, then
+restart Home Assistant. Or copy `custom_components/solis_webcontrol` into
+`/config/custom_components/`.
+
+Add it under Settings, Devices & services, Add integration, *Solis
+Webcontrol*: the SolisCloud user name (or e-mail), the password and the entity
+prefix. With one plant and one inverter it is set up at once; otherwise you
+choose.
+
+If the portal wants the account verified (a code by e-mail or SMS), log in
+once on www.soliscloud.com in a browser, then try again.
+
+## Entities
+
+Signs are EMS Steward's, the same as the Ferroamp drivers:
+
+| Entity | Unit | Sign / meaning |
+|---|---|---|
+| `sensor.<prefix>_soc` | % | battery state of charge |
+| `sensor.<prefix>_battery_power` | W | **+ discharging**, − charging |
+| `sensor.<prefix>_grid_power` | W | **+ import**, − export |
+| `sensor.<prefix>_solar_power` | W | PV (DC input) power |
+| `sensor.<prefix>_consumption_power` | W | house load |
+| `sensor.<prefix>_backup_load_power`, `_inverter_ac_power` | W | backup port, inverter AC output |
+| `sensor.<prefix>_max_charge_power`, `_max_discharge_power` | W | the battery's current limits × its voltage |
+| `sensor.<prefix>_battery_capacity` | kWh | only when entered in the portal |
+| `sensor.<prefix>_*_today`, `_*_total` | kWh | solar, grid import, grid export, battery charge, battery discharge, consumption |
+| `sensor.<prefix>_battery_state` | | charging, discharging, standby, offline |
+| `sensor.<prefix>_storage_mode`, `_overdischarge_soc`, `_battery_voltage`, `_battery_current`, `_battery_soh`, `_inverter_temperature`, `_last_update` | | diagnostics |
+| `binary_sensor.<prefix>_online` | | the portal says online and the sample is fresh |
+
+The power and SoC sensors go *unavailable* when the portal's latest sample is
+more than 20 minutes old, so EMS sees a dead link as stale, not as a house
+standing still.
+
+How the signs are derived: the portal's `psum` is + export, − import (seen
+live: −5.2 kW while the house drew 5.1 kW at night), so it is turned. The
+battery's size comes from `batteryPower` and its direction from
+`batteryDirection` (1 charging, 2 discharging, 3 standby, 4 offline). Both are
+covered by the tests (`tests/test_parse.py`).
+
+### Binding in EMS Steward
+
+In the EMS wizard's telemetry step, with the prefix `solis`:
+SoC `sensor.solis_soc`, battery power `sensor.solis_battery_power` (keep
+*invert battery sign* on, as for Ferroamp: + means discharge here), grid power
+`sensor.solis_grid_power`, solar `sensor.solis_solar_power`, house
+consumption `sensor.solis_consumption_power`.
+
+## Control (off, unverified)
+
+The EMS inverter contract is here:
+
+* `number.<prefix>_battery_power_setpoint`: W, + charge, − discharge, 0 hands
+  the battery back to the inverter's own mode, 100 W holds.
+* `switch.<prefix>_control_enabled`: **off by default. While it is off,
+  nothing is built or sent to the inverter.**
+* `binary_sensor.<prefix>_following` and `sensor.<prefix>_last_command`
+  (idle, pending, ack, nak, with the reason and the last command).
+* `number.<prefix>_grid_power_limit`: kept and reported, never sent.
+
+SolisCloud has no "charge at this power now". A command is written as
+time-of-use slot 1, a short window from now that is renewed every five
+minutes: a charge slot at W / battery voltage amperes, a discharge slot down
+to the owner's over-discharge SoC, or a charge slot at 0 A for a hold, with
+the slot's own on/off switch set to match. When the renewals stop, the window
+runs out within ten minutes and the inverter is back on its own mode. A
+setpoint of 0, and turning the switch off, gives slot 1 back as the owner had
+it before the first command (or switches it off and clears it, when that is
+not known after a restart). Slot 1 belongs to the driver while control is on.
+
+**Not ready for use, and not run on any inverter yet.** Before it is tried:
+
+1. **SolisCloud Dispatch.** The plant this was built for takes part in
+   SolisCloud's own grid optimisation scheduling (the portal says so when you
+   open *Inverter control*). It writes the same settings and will fight any
+   other controller. Decide which one steers the battery before turning this
+   on.
+2. **The portal's disclaimer.** Remote control in the portal needs the owner
+   to accept a disclaimer first. That is the owner's decision; the
+   integration does not accept it.
+3. **The command ids.** The option *Control map* is *None* by default, which
+   refuses every command. The *time-of-use, six slots* map uses cids known
+   from HMI 4B00 and later inverters; the S6-EH3P seen reports HMI 2204, so
+   they must be checked against the portal's control tree for this inverter
+   first. Even with a map chosen, the driver reads the slot's cids before
+   every write and refuses unless they answer as the map says, including cid
+   6798 answering 43605 (the way mkuthan/solis-cloud-control recognises a
+   six-slot inverter).
+4. **Grid charging** must be allowed in the inverter's storage mode; a charge
+   command is refused while it is not. The storage mode itself is never
+   written.
+5. **Daily repeat.** A time-of-use slot repeats every day until it is
+   cleared. The driver clears it when the setpoint goes to 0 and when the
+   switch goes off, but if Home Assistant stops for good in the middle of a
+   command, that ten-minute slot repeats daily until someone clears it in the
+   portal.
+
+Every live write needs the owner's go-ahead, step by step.
+
+## Development
+
+```bash
+pip install pytest pytest-asyncio aiohttp
+```
+
+```bash
+pytest -q
+```
+
+The Home Assistant tests need `pytest-homeassistant-custom-component`:
+
+```bash
+pytest -c tests_ha/pytest.ini tests_ha
+```
+
+The tests run on recorded portal answers (`tests/fixtures/`) with every id,
+serial number, name and address replaced.
+
+## License
+
+Apache 2.0.
