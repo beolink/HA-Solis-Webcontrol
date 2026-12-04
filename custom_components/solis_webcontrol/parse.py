@@ -261,6 +261,12 @@ class Telemetry:
     #: Whether this account may switch it: the portal's ``control`` is 1 and
     #: the plant is not in a virtual power plant's full control.
     strategy_switchable: bool | None = None
+    #: The plant's current strategy: its template (ST001 Solis AI, ST004
+    #: Real-time Control ...) and the plant's own code for it.
+    strategy_template: str | None = None
+    strategy_code: str | None = None
+    #: The station's ``touscdVersion``, which the strategy calls carry.
+    touscd_version: Any = None
     dispatch: bool | None = None
     info: Info = field(default_factory=lambda: Info())
 
@@ -380,6 +386,11 @@ def strategy_running(sta: dict[str, Any]) -> bool | None:
     config = sta.get("smartEnergyConfig")
     status = _int(config.get("strategyStatus")) if isinstance(config, dict) else None
     return None if status is None else status == 1
+
+
+def _strategy_field(sta: dict[str, Any], key: str) -> str | None:
+    config = sta.get("smartEnergyConfig")
+    return _text(config.get(key)) if isinstance(config, dict) else None
 
 
 def strategy_switchable(sta: dict[str, Any]) -> bool | None:
@@ -531,6 +542,9 @@ def parse(inverter: dict[str, Any] | None, station: dict[str, Any] | None) -> Te
         strategies=strategies,
         strategy_running=strategy_running(sta),
         strategy_switchable=strategy_switchable(sta),
+        strategy_template=_strategy_field(sta, "currStrategyTemplateCode"),
+        strategy_code=_strategy_field(sta, "currStrategyCode"),
+        touscd_version=sta.get("touscdVersion"),
         dispatch=dispatch_active(inv),
         info=facts,
     )

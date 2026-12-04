@@ -12,7 +12,6 @@ CONF_INVERTER_ID = "inverter_id"
 CONF_INVERTER_SN = "inverter_sn"
 CONF_PREFIX = "prefix"                # entity prefix, the one EMS Steward reads
 CONF_SCAN_INTERVAL = "scan_interval"
-CONF_CID_MAP = "cid_map"              # which control map the inverter takes (control.py)
 
 DEFAULT_PREFIX = "solis"
 DEFAULT_SCAN_INTERVAL_S = 60
@@ -33,15 +32,13 @@ PORTAL_KEY_ID = "2424"
 PORTAL_VERSION = "5.3.141"
 PORTAL_LANGUAGE = "2"   # English: the portal's messages end up in logs and entities
 
-# Battery control (control.py). Off until switch.<prefix>_control_enabled is on.
-WINDOW_S = 600          # a command stands this long without a renewal
-REFRESH_S = 300         # a standing command is written again this often
+# Battery control (control.py), through the portal's Real-time Control.
+# Off until switch.<prefix>_control_enabled is on.
+DURATION_H = 1          # a command stands this long without a renewal
+RENEW_S = 2400          # a standing command is saved again after this long
+DEADBAND_W = 200        # a new setpoint closer than this to the standing one is not sent
+HOLD_BELOW_W = 150      # a charge below this is a hold (EMS's 100 W token): Standby
 RATED_FALLBACK_W = 12000
-
-CID_MAP_TOU_V2 = "tou_v2"     # six slots, one cid per value (HMI 4B00 and later)
-CID_MAP_NONE = "none"         # control refused: no map confirmed for this inverter
-CID_MAPS = [CID_MAP_TOU_V2, CID_MAP_NONE]
-DEFAULT_CID_MAP = CID_MAP_NONE
 
 # The dashboard (dashboard.py): built when the option is ticked and saved.
 NAME = "Solis Webcontrol"

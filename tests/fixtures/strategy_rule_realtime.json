@@ -1,0 +1,143 @@
+{
+ "code": "0",
+ "data": {
+  "showSpecialChargingDischargingSwitch": 0,
+  "dischargeProtectionSocSettingGraySwitch": 1,
+  "deviceActionVos": [
+   {
+    "actionCode": "A001",
+    "actionName": "Charge",
+    "actionDesc": "Charge the battery during this period.",
+    "actionIcon": "https://solis-img.oss-eu-central-1.aliyuncs.com/tou2/device_action_a001_dark.png",
+    "actionColor": "#169A69"
+   },
+   {
+    "actionCode": "A002",
+    "actionName": "Discharge",
+    "actionDesc": "Discharge the battery during this period.",
+    "actionIcon": "https://solis-img.oss-eu-central-1.aliyuncs.com/tou2/device_action_a002_dark.png",
+    "actionColor": "#D3ADE9"
+   },
+   {
+    "actionCode": "A003",
+    "actionName": "Standby",
+    "actionDesc": "Keep the battery on standby without charging or discharging.",
+    "actionIcon": "https://solis-img.oss-eu-central-1.aliyuncs.com/tou2/device_action_a003_dark.png",
+    "actionColor": "#3C3C3C"
+   }
+  ],
+  "demandPricePackage": {
+   "priceUnit": null,
+   "countryCode": "XX",
+   "packageList": []
+  },
+  "confirmVo": {
+   "openConfirmInfo": {
+    "radios": [
+     {
+      "value": 1,
+      "label": "Yes",
+      "popText": "Open failed, device is under third-party EMS control"
+     },
+     {
+      "value": 0,
+      "label": "No"
+     }
+    ],
+    "preText": "Are you currently under the control of a third-party EMS/VPP?",
+    "text": "If you’re currently under the control of a third-party EMS/VPP, enabling EMS functions will disrupt their control over your system. This could negatively impact you and/or them financially.",
+    "title": "Hint",
+    "confirmButtonTitle": "OK",
+    "containsClose": true,
+    "cancelButtonTitle": "Cancel"
+   }
+  },
+  "noRuleEnergySetting": {
+   "sendEnergyKiloPower": 17.0,
+   "sendEnergyPowerLimitSwitch": 1
+  },
+  "touscdSwitch": 0,
+  "showHolidayConfig": false,
+  "statusText": "禁用",
+  "stationBatterySystemValidation": {
+   "ratedChargeCurrent": 50.0,
+   "ratedChargePower": 12.0,
+   "ratedDischargeCurrent": 50.0,
+   "ratedDischargePower": 12.0,
+   "maxRatedChargeCurrent": 50.0,
+   "upperChargeCurrent": 50.0,
+   "lowerChargeCurrent": 0.0,
+   "maxRatedChargePower": 12.0,
+   "upperChargePower": 12.0,
+   "lowerChargePower": 0.1,
+   "maxRatedDischargeCurrent": 50.0,
+   "upperDischargeCurrent": 50.0,
+   "lowerDischargeCurrent": 0.0,
+   "maxRatedDischargePower": 12.0,
+   "upperDischargePower": 12.0,
+   "lowerDischargePower": 0.1,
+   "totalUnitCount": 1,
+   "minChargeCurrent": 0.0,
+   "minDischargeCurrent": 0.0,
+   "minChargePower": 0.1,
+   "minDischargePower": 0.1,
+   "minDischargeProtectionSoc": 20,
+   "maxDischargeProtectionSoc": 100,
+   "minCdcSoc": 0,
+   "maxCdcSoc": 100,
+   "minDemandSoc": 20,
+   "maxDemandSoc": 100,
+   "minOverdischargeSoc": 11,
+   "maxOverdischargeSoc": 40,
+   "minForcedChargeSoc": 10,
+   "maxForcedChargeSoc": 19,
+   "minMaxChargeSoc": 80,
+   "maxMaxChargeSoc": 100,
+   "lowerChargeSoc": 22,
+   "upperChargeSoc": 100,
+   "lowerDischargeSoc": 21,
+   "upperDischargeSoc": 100
+  },
+  "backupSupportSwitch": 1,
+  "strategyCode": "S0040000000000",
+  "realTimeActions": [
+   {
+    "actionCode": "A001",
+    "actionName": "Charge",
+    "actionDesc": "Charge the battery during this period.",
+    "actionIcon": "https://solis-img.oss-eu-central-1.aliyuncs.com/tou2/device_action_a001_dark.png",
+    "actionColor": "#169A69"
+   },
+   {
+    "actionCode": "A002",
+    "actionName": "Discharge",
+    "actionDesc": "Discharge the battery during this period.",
+    "actionIcon": "https://solis-img.oss-eu-central-1.aliyuncs.com/tou2/device_action_a002_dark.png",
+    "actionColor": "#D3ADE9"
+   },
+   {
+    "actionCode": "A003",
+    "actionName": "Standby",
+    "actionDesc": "Keep the battery on standby without charging or discharging.",
+    "actionIcon": "https://solis-img.oss-eu-central-1.aliyuncs.com/tou2/device_action_a003_dark.png",
+    "actionColor": "#3C3C3C"
+   }
+  ],
+  "strategyTemplateCode": "ST004",
+  "peakShavingSupportSwitch": 1,
+  "stationGridValidation": {
+   "ratedSendEnergyKiloPower": 12.0,
+   "ratedTakeEnergyKiloPower": 12.0,
+   "maxRatedSendEnergyKiloPower": 48.0,
+   "maxRatedTakeEnergyKiloPower": 48.0,
+   "totalUnitCount": 1,
+   "minSendEnergyKiloPower": 0.0,
+   "minTakeEnergyKiloPower": 0.0
+  },
+  "cdcParamType": "power",
+  "showSpecialGridSwitch": 1,
+  "energyUnit": "kWh",
+  "status": 0,
+  "billingUnit": "SEK"
+ }
+}

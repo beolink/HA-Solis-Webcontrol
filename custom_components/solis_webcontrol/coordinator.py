@@ -17,16 +17,14 @@ from homeassistant.util import dt as dt_util
 from . import parse
 from .client import AuthError, PortalError, SolisTransport
 from .const import (
-    CONF_CID_MAP,
     CONF_INVERTER_ID,
     CONF_SCAN_INTERVAL,
     CONF_STATION_ID,
-    DEFAULT_CID_MAP,
     DEFAULT_SCAN_INTERVAL_S,
     DOMAIN,
     MAX_BACKOFF_S,
 )
-from .control import Controller
+from .control import SOLIS_AI, Controller, ControlRefused, select_strategy
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -64,7 +62,7 @@ class SolisCoordinator(DataUpdateCoordinator[SolisData]):
         self.client = client
         self.station_id = str(entry.data[CONF_STATION_ID])
         self.inverter_id = str(entry.data[CONF_INVERTER_ID])
-        self.control = Controller(client, self.inverter_id, config.get(CONF_CID_MAP, DEFAULT_CID_MAP))
+        self.control = Controller(client, self.station_id)
         self.failures = 0
         # Set by entity.register_inverter before the platforms load.
         self.inverter_device_id: str | None = None
@@ -86,13 +84,18 @@ class SolisCoordinator(DataUpdateCoordinator[SolisData]):
         if asked is not None and dt_util.now() - asked[1] < STRATEGY_SETTLE:
             return asked[0]
         t = self._telemetry()
-        return t.strategy_running if t else None
+        if t is None or t.strategy_running is None:
+            return None
+        # Real-time Control running is not Solis AI running.
+        return t.strategy_running and t.strategy_template in (None, SOLIS_AI)
 
     async def async_set_solis_ai(self, running: bool) -> None:
         """Start or stop Solis's smart control through the portal's own
         switch. Starting it is refused while this integration's control is
-        on (the two would write the battery's schedule in turn) and where
-        the portal wants something only the owner can give there."""
+        on (the two would take the plant from each other) and where the
+        portal wants something only the owner can give there. Where this
+        control left Real-time Control as the plant's strategy, Solis AI is
+        chosen again before it is started."""
         t = self._telemetry()
         if t is not None and t.strategy_switchable is False:
             raise _error("strategy_not_allowed")
@@ -105,7 +108,13 @@ class SolisCoordinator(DataUpdateCoordinator[SolisData]):
                     raise _error("strategy_agreement")
                 if str(check.get("status", "0")) != "0":
                     raise _error("strategy_unsupported", status=str(check.get("status")))
+                if t is not None and t.strategy_template not in (None, SOLIS_AI):
+                    # This control left Real-time Control as the plant's
+                    # strategy: Solis AI is chosen again first.
+                    await select_strategy(self.client, self.station_id, SOLIS_AI, t.touscd_version)
             await self.client.set_strategy_running(self.station_id, running)
+        except ControlRefused as err:
+            raise _error("strategy_failed", reason=str(err)) from err
         except PortalError as err:
             raise _error("strategy_failed", reason=str(err)) from err
         _LOGGER.info("Solis AI %s through the portal", "started" if running else "stopped")
@@ -115,9 +124,8 @@ class SolisCoordinator(DataUpdateCoordinator[SolisData]):
 
     async def async_set_enabled(self, enabled: bool) -> None:
         now = dt_util.now()
-        if enabled and self.solis_ai_running:
-            # Solis AI rewrites the schedule this control writes.
-            raise _error("solis_ai_running")
+        # Switching on takes over from Solis AI only once EMS asks for
+        # something: saving Real-time Control makes it the plant's strategy.
         if enabled:
             self.control.enabled = True
             await self.control.write(self.control.setpoint_w, telemetry=self._telemetry(), now=now)

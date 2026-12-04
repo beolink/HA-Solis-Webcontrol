@@ -82,12 +82,11 @@ class SolisTransport(Protocol):
     async def inverters(self, station_id: str) -> list[dict[str, Any]]: ...
     async def station_detail(self, station_id: str) -> dict[str, Any]: ...
     async def inverter_detail(self, inverter_id: str) -> dict[str, Any]: ...
-    async def read_cids(self, inverter_id: str, cids: list[int]) -> dict[int, str]: ...
-    async def write_cid(self, inverter_id: str, cid: int, value: str, old: str | None = None) -> None: ...
     async def strategy_check(self, station_id: str) -> dict[str, Any]: ...
     async def set_strategy_running(self, station_id: str, running: bool) -> None: ...
     async def strategies(self, station_id: str, touscd_version: Any = "") -> list[dict[str, Any]]: ...
     async def strategy_rule(self, station_id: str, strategy_code: str, touscd_version: Any = "") -> dict[str, Any]: ...
+    async def save_rule(self, station_id: str, body: dict[str, Any]) -> None: ...
 
 
 def web_key() -> str:
@@ -176,23 +175,6 @@ def _records(data: Any) -> list[dict[str, Any]]:
     if isinstance(data, list):
         return [r for r in data if isinstance(r, dict)]
     return []
-
-
-def _cid_values(data: Any) -> dict[int, str]:
-    """atReadBatch answers a list of {cid, msg} (sometimes a list of lists)."""
-    out: dict[int, str] = {}
-    items: list[Any] = data if isinstance(data, list) else []
-    flat: list[Any] = []
-    for item in items:
-        flat.extend(item if isinstance(item, list) else [item])
-    for item in flat:
-        if not isinstance(item, dict) or item.get("cid") is None:
-            continue
-        try:
-            out[int(item["cid"])] = "" if item.get("msg") is None else str(item["msg"])
-        except (TypeError, ValueError):
-            continue
-    return out
 
 
 class SolisWebClient:
@@ -297,22 +279,6 @@ class SolisWebClient:
         data = await self.call("/inverter/detail", {"id": str(inverter_id)})
         return data if isinstance(data, dict) else {}
 
-    async def read_cids(self, inverter_id: str, cids: list[int]) -> dict[int, str]:
-        data = await self.call("/device/atReadBatch", {
-            "cids": ",".join(str(c) for c in cids), "deviceId": str(inverter_id), "deviceType": "inverter",
-        })
-        return _cid_values(data)
-
-    async def write_cid(self, inverter_id: str, cid: int, value: str, old: str | None = None) -> None:
-        body: dict[str, Any] = {"cid": cid, "value": str(value), "deviceId": str(inverter_id),
-                                "deviceType": "inverter"}
-        if old is not None:
-            body["yuanzhi"] = str(old)
-        data = await self.call("/device/atCommand", body)
-        first = data[0] if isinstance(data, list) and data and isinstance(data[0], dict) else {}
-        if isinstance(data, list) and str(first.get("code", "0")) != "0":
-            raise PortalError(str(first.get("msg") or f"the inverter refused cid {cid}"), str(first.get("code")))
-
     async def strategy_check(self, station_id: str) -> dict[str, Any]:
         """Whether Solis's smart control may be started on this plant, as the
         portal asks before its own switch turns it on: ``status`` 0 means
@@ -343,3 +309,11 @@ class SolisWebClient:
         data = await self.call("/seng/stationStrategy/rule", {
             "stationId": str(station_id), "strategyCode": str(strategy_code), "touscdVersion": touscd_version})
         return data if isinstance(data, dict) else {}
+
+    async def save_rule(self, station_id: str, body: dict[str, Any]) -> None:
+        """Save a strategy's rule the way the EMS window's OK button does:
+        the portal's check first, then the rule. Saving makes the strategy
+        the plant's current one. ``body`` is the whole rule with the form's
+        fields set (control.py)."""
+        await self.call("/seng/saveRule/check", {"stationId": str(station_id)})
+        await self.call("/seng/stationStrategy/saveRule", {**body, "stationId": str(station_id), "scene": "v2"})

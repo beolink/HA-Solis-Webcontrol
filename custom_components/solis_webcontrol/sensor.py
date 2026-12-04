@@ -357,6 +357,5 @@ class LastCommandSensor(SolisEntity, SensorEntity):
             "last_command": control.command or None,
             "last_ack": control.command if control.result == "ack" else None,
             "last_nak": control.reason if control.result == "nak" else None,
-            "cid_map": control.cid_map,
             "grid_limit_w": control.grid_limit_w,
         }

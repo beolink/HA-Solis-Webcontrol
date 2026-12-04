@@ -119,7 +119,7 @@ portal's "EMS management mode" switch on the plant page:
 |---|---|---|
 | `/seng/stationStrategies` | `stationId` | before starting: `data.status` 0 = may start (1, 2, 12 not supported, 3 offline, 4 a third-party logger, 5, 6, 56 a trial applied for); `popAgreement` with `agreementType`, `agreementUrl` = the owner must accept an agreement first |
 | `/seng/stationStrategy/runtime/switch` | `stationId, targetStatus` (1 start, 0 stop) | starts or stops the current strategy; success is `code` "0" |
-| `/seng/stationStrategy/rule`, `/seng/stationStrategy/saveRule` | | a strategy's rules (not used) |
+| `/seng/stationStrategy/rule`, `/seng/stationStrategy/saveRule` | | a strategy's rules (below) |
 
 The state is `smartEnergyConfig.strategyStatus` in the station detail (1
 running), with `currStrategyName` / `currStrategyTemplateCode` (ST001 = Solis
@@ -128,7 +128,7 @@ refuses the switch where the station's `control` is not 1 (no rights) or
 `isJoined` is true (a virtual power plant's full control). Not yet switched
 on a real plant.
 
-### The EMS window's strategies (read 2026-12-04, not yet written)
+### The EMS window's strategies (read 2026-12-04, not yet written; the control uses Real-time Control)
 
 `/seng/stationStrategies` with `stationId, touscdVersion, scene:"v2"` lists
 the strategies; on the plant this was built for: ST001 Solis AI, ST002
@@ -173,9 +173,4 @@ scheduling; "manual actions may override the optimized settings"), then a
 **disclaimer** the owner must accept. It was declined, so the tree of cids for
 this inverter has not been read.
 
-The cids the integration's `tou_v2` map uses come from hultenvp/solis-sensor
-and mkuthan/solis-cloud-control (official API, HMI 4B00 and later):
-636 storage mode; slot 1 charge time 5946, current 5948, SOC 5928; slot 1
-discharge time 5964, current 5967, SOC 5965. The inverter seen reports HMI
-2204, which those projects do not classify; the map must be confirmed against
-the portal's tree before control is used.
+The integration does not use this path; see the EMS window above.

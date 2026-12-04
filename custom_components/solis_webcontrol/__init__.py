@@ -8,8 +8,9 @@ publishes the telemetry EMS Steward reads under its contract names
 ``_solar_power``, ``_consumption_power``).
 
 It also takes the EMS inverter contract's setpoint
-(``number.{prefix}_battery_power_setpoint``) and writes it as a time-of-use
-slot (control.py), only while ``switch.{prefix}_control_enabled`` is on.
+(``number.{prefix}_battery_power_setpoint``) and writes it as the portal's
+Real-time Control (control.py), only while ``switch.{prefix}_control_enabled``
+is on.
 """
 
 from __future__ import annotations

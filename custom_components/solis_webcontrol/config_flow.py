@@ -30,8 +30,6 @@ from homeassistant.helpers.selector import (
 from . import parse, utc_offset_h
 from .client import AuthError, PortalError, SolisWebClient
 from .const import (
-    CID_MAPS,
-    CONF_CID_MAP,
     CONF_DASHBOARD,
     CONF_INVERTER_ID,
     CONF_INVERTER_SN,
@@ -40,7 +38,6 @@ from .const import (
     CONF_SCAN_INTERVAL,
     CONF_STATION_ID,
     CONF_USERNAME,
-    DEFAULT_CID_MAP,
     DEFAULT_PREFIX,
     DEFAULT_SCAN_INTERVAL_S,
     DOMAIN,
@@ -221,8 +218,6 @@ class SolisWebcontrolOptionsFlow(OptionsFlow):
                 vol.Required(CONF_SCAN_INTERVAL, default=int(cur.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL_S))):
                     NumberSelector(NumberSelectorConfig(min=MIN_SCAN_INTERVAL_S, max=900, step=10,
                                                         mode=NumberSelectorMode.BOX, unit_of_measurement="s")),
-                vol.Required(CONF_CID_MAP, default=cur.get(CONF_CID_MAP, DEFAULT_CID_MAP)):
-                    SelectSelector(SelectSelectorConfig(options=CID_MAPS, translation_key=CONF_CID_MAP)),
                 vol.Required(CONF_DASHBOARD, default=bool(cur.get(CONF_DASHBOARD, False))): BooleanSelector(),
             }),
         )

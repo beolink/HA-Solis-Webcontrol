@@ -1,224 +1,211 @@
-"""Battery control: what is planned, and above all what is never sent."""
+"""Battery control through Real-time Control: what is saved, and above all
+what is never sent."""
 
 from __future__ import annotations
 
 import datetime as dt
+import json
+import pathlib
 from types import SimpleNamespace
 
 import pytest
 
 from custom_components.solis_webcontrol import control as ctl
 from custom_components.solis_webcontrol.client import PortalError
+from custom_components.solis_webcontrol.const import DURATION_H, RENEW_S
 
-CIDS = ctl.CID_MAPS["tou_v2"]
 NOW = dt.datetime(2026, 12, 5, 10, 3, 27)
+RULE = json.loads((pathlib.Path(__file__).parent / "fixtures" / "strategy_rule_realtime.json").read_text())["data"]
+LIMITS = RULE["stationBatterySystemValidation"]
 
 
 def telemetry(**kw):
-    base = dict(battery_voltage=400.0, max_charge_current=50.0, max_discharge_current=50.0,
-                overdischarge_soc=20.0, storage_mode=33)
+    base = dict(overdischarge_soc=20.0, touscd_version=3, strategy_running=True, strategy_template="ST001")
     base.update(kw)
     return SimpleNamespace(**base)
 
 
-def idle_slots() -> dict[int, str]:
-    return {CIDS.charge_switch: "0", CIDS.charge_time: "00:00-00:00", CIDS.charge_current: "0",
-            CIDS.charge_soc: "100", CIDS.discharge_switch: "0", CIDS.discharge_time: "00:00-00:00",
-            CIDS.discharge_current: "0", CIDS.discharge_soc: "20", CIDS.check_cid: "43605"}
-
-
 class FakeClient:
-    def __init__(self, current: dict[int, str] | None = None, fail_write: bool = False) -> None:
-        self.current = dict(current if current is not None else idle_slots())
-        self.reads = 0
-        self.writes: list[tuple[int, str, str | None]] = []
-        self.fail_write = fail_write
+    def __init__(self, *, strategies=None, rule=None, refuse=None) -> None:
+        self.calls: list[tuple] = []
+        self._strategies = strategies if strategies is not None else [
+            {"strategyTemplateCode": "ST001", "strategyCode": "S001"},
+            {"strategyTemplateCode": "ST004", "strategyCode": RULE["strategyCode"]}]
+        self._rule = rule if rule is not None else RULE
+        self.refuse = refuse
 
-    async def read_cids(self, inverter_id, cids):
-        self.reads += 1
-        return {c: self.current[c] for c in cids if c in self.current}
+    async def strategies(self, station_id, touscd_version=""):
+        self.calls.append(("strategies", station_id, touscd_version))
+        return self._strategies
 
-    async def write_cid(self, inverter_id, cid, value, old=None):
-        if self.fail_write:
-            raise PortalError("refused")
-        self.writes.append((cid, value, old))
-        self.current[cid] = value
+    async def strategy_rule(self, station_id, strategy_code, touscd_version=""):
+        self.calls.append(("rule", strategy_code))
+        return json.loads(json.dumps(self._rule))
 
+    async def save_rule(self, station_id, body):
+        self.calls.append(("save", body))
+        if self.refuse:
+            raise PortalError(self.refuse)
 
-def test_window() -> None:
-    assert ctl.window(NOW) == "10:03-10:13"
-    assert ctl.window(dt.datetime(2026, 12, 5, 23, 55, 1)) == "23:55-23:59"   # never across midnight
-    day = dt.datetime(2026, 12, 5, 12, 0)
-    assert ctl.window_bounds("10:03-10:13", day)[0] == day.replace(hour=10, minute=3)
-    assert ctl.window_bounds("00:00-00:00", day) is None
+    async def set_strategy_running(self, station_id, running):
+        self.calls.append(("running", running))
 
-
-@pytest.mark.parametrize(("watts", "action", "amps"), [
-    (0, "return", 0),
-    (100, "hold", 0),        # EMS's hold token: a charge slot at 0 A
-    (4000, "charge", 10),
-    (40000, "charge", 50),   # clamped to the battery's limit
-    (-2000, "discharge", 5),
-    (-50, "discharge", 1),   # a discharge is never 0 A
-])
-def test_target(watts, action, amps) -> None:
-    t = ctl.target_for(watts, voltage=400, max_charge_a=50, max_discharge_a=50)
-    assert (t.action, t.current_a) == (action, amps)
+    def sent(self) -> list[tuple]:
+        return [c for c in self.calls if c[0] in ("save", "running")]
 
 
-def test_plan_clears_first_and_writes_the_window_last() -> None:
-    current = idle_slots() | {CIDS.discharge_switch: "1", CIDS.discharge_time: "09:00-09:10",
-                              CIDS.discharge_current: "5"}
-    target = ctl.target_for(4000, voltage=400, max_charge_a=50, max_discharge_a=50)
-    writes = ctl.plan_writes(ctl.desired_values(target, CIDS, now=NOW, floor_soc=20), current, CIDS)
-    assert writes == [
-        (CIDS.discharge_switch, "0", "1"),
-        (CIDS.discharge_time, "00:00-00:00", "09:00-09:10"),
-        (CIDS.charge_current, "10", "0"),
-        (CIDS.discharge_current, "0", "5"),
-        (CIDS.charge_time, "10:03-10:13", "00:00-00:00"),
-        (CIDS.charge_switch, "1", "0"),
-    ]
+def controller(client=None, *, enabled=True) -> tuple[ctl.Controller, FakeClient]:
+    client = client or FakeClient()
+    c = ctl.Controller(client, "1")
+    c.enabled = enabled
+    return c, client
 
 
-def test_answers_must_fit_the_map() -> None:
-    ctl.check_answers(idle_slots(), CIDS)
-    with pytest.raises(ctl.ControlRefused, match="does not answer"):
-        ctl.check_answers({}, CIDS)
-    with pytest.raises(ctl.ControlRefused, match="not a time window"):
-        ctl.check_answers(idle_slots() | {CIDS.charge_time: "x"}, CIDS)
-    with pytest.raises(ctl.ControlRefused, match="not a number"):
-        ctl.check_answers(idle_slots() | {CIDS.charge_current: "abc"}, CIDS)
-    with pytest.raises(ctl.ControlRefused, match="not 43605"):
-        ctl.check_answers(idle_slots() | {CIDS.check_cid: "0"}, CIDS)        # not a TOU v2 inverter
-    with pytest.raises(ctl.ControlRefused, match="not a slot switch"):
-        ctl.check_answers(idle_slots() | {CIDS.charge_switch: "2"}, CIDS)
+# --- the setpoint, mapped ---------------------------------------------------
+
+def test_the_sign_follows_the_contract() -> None:
+    charge = ctl.target_for(3000, limits=LIMITS, floor_soc=20)
+    discharge = ctl.target_for(-2500, limits=LIMITS, floor_soc=20)
+    assert (charge.action, charge.kw, charge.soc) == ("charge", 3.0, 100)
+    assert (discharge.action, discharge.kw, discharge.soc) == ("discharge", 2.5, 21)   # 20 is below the window's 21
 
 
-async def test_switch_off_sends_nothing() -> None:
-    client = FakeClient()
-    c = ctl.Controller(client, "1", "tou_v2")
+def test_zero_hands_back_and_the_hold_token_stands_by() -> None:
+    assert ctl.target_for(0, limits=LIMITS, floor_soc=20).action == "return"
+    assert ctl.target_for(0.4, limits=LIMITS, floor_soc=20).action == "return"
+    hold = ctl.target_for(100, limits=LIMITS, floor_soc=20)
+    assert (hold.action, hold.kw, hold.soc) == ("hold", None, None)
+
+
+def test_power_is_kept_within_the_plants_limits() -> None:
+    assert ctl.target_for(40000, limits=LIMITS, floor_soc=20).kw == 12.0
+    assert ctl.target_for(-40000, limits=LIMITS, floor_soc=20).kw == 12.0
+    assert ctl.target_for(-30, limits=LIMITS, floor_soc=20).kw == 0.1
+    assert ctl.target_for(-3000, limits=LIMITS, floor_soc=35).soc == 35
+
+
+def test_the_body_is_the_rule_with_the_forms_fields() -> None:
+    body = ctl.rule_body(RULE, ctl.target_for(-2500, limits=LIMITS, floor_soc=30), touscd_version=3)
+    assert body["strategyTemplateCode"] == "ST004" and body["strategyCode"] == RULE["strategyCode"]
+    assert body["touscdSwitch"] == 1 and body["powerUnit"] == 2 and body["touscdVersion"] == 3
+    assert (body["actions"], body["kiloPower"], body["soc"], body["durationHour"]) == ("A002", 2.5, 30, DURATION_H)
+    assert body["allowGridCharge"] == 0 and body["current"] == ""
+    # the owner's export limit is kept as the rule has it
+    assert (body["sendEnergyPowerLimitSwitch"], body["sendEnergyKiloPower"]) == (1, 17.0)
+    assert body["stationGridValidation"] == RULE["stationGridValidation"]
+    assert "minDischargeProtectionSoc" not in body
+    hold = ctl.rule_body(RULE, ctl.target_for(100, limits=LIMITS, floor_soc=30), touscd_version=3)
+    assert (hold["actions"], hold["kiloPower"], hold["soc"]) == ("A003", "", "")
+    charge = ctl.rule_body(RULE, ctl.target_for(5000, limits=LIMITS, floor_soc=30), touscd_version=3)
+    assert (charge["actions"], charge["allowGridCharge"]) == ("A001", 1)
+    with pytest.raises(ValueError):
+        ctl.rule_body(RULE, ctl.target_for(0, limits=LIMITS, floor_soc=30), touscd_version=3)
+
+
+# --- what is sent, and when -------------------------------------------------
+
+async def test_with_the_switch_off_nothing_is_read_or_sent() -> None:
+    c, client = controller(enabled=False)
     await c.write(-3000, telemetry=telemetry(), now=NOW)
-    assert client.reads == 0 and client.writes == []
-    assert c.result == "idle" and c.reason == ctl.CONTROL_OFF and c.setpoint_w == -3000
+    assert client.calls == []
+    assert c.result == "idle" and c.reason == ctl.CONTROL_OFF
 
 
-async def test_no_map_sends_nothing() -> None:
-    client = FakeClient()
-    c = ctl.Controller(client, "1", "none")
-    c.enabled = True
+async def test_a_setpoint_is_saved_once_and_not_again_within_the_deadband() -> None:
+    c, client = controller()
     await c.write(3000, telemetry=telemetry(), now=NOW)
-    assert client.reads == 0 and client.writes == []
-    assert c.result == "nak" and "no control map" in c.reason
-
-
-async def test_a_map_the_inverter_does_not_answer_sends_nothing() -> None:
-    client = FakeClient(current={})
-    c = ctl.Controller(client, "1", "tou_v2")
-    c.enabled = True
-    await c.write(3000, telemetry=telemetry(), now=NOW)
-    assert client.writes == [] and c.result == "nak"
-
-
-async def test_charge_is_refused_without_grid_charging() -> None:
-    client = FakeClient()
-    c = ctl.Controller(client, "1", "tou_v2")
-    c.enabled = True
-    await c.write(3000, telemetry=telemetry(storage_mode=1), now=NOW)
-    assert client.writes == [] and "grid charging" in c.reason
-
-
-async def test_discharge_then_hand_back() -> None:
-    client = FakeClient()
-    c = ctl.Controller(client, "1", "tou_v2")
-    c.enabled = True
-    await c.write(-2000, telemetry=telemetry(), now=NOW)
     assert c.result == "ack"
-    assert client.current[CIDS.discharge_time] == "10:03-10:13"
-    assert client.current[CIDS.discharge_switch] == "1" and client.current[CIDS.charge_switch] == "0"
-    assert client.current[CIDS.discharge_current] == "5"
-    assert client.current[CIDS.discharge_soc] == "20"
-    await c.write(0, telemetry=telemetry(), now=NOW + dt.timedelta(minutes=5))
-    assert client.current == idle_slots()
-    assert c.command["action"] == "return"
+    saves = [x for x in client.calls if x[0] == "save"]
+    assert len(saves) == 1 and saves[0][1]["actions"] == "A001"
+    await c.write(3100, telemetry=telemetry(), now=NOW + dt.timedelta(seconds=30))
+    assert len([x for x in client.calls if x[0] == "save"]) == 1
+    await c.write(3500, telemetry=telemetry(), now=NOW + dt.timedelta(seconds=60))
+    saves = [x for x in client.calls if x[0] == "save"]
+    assert len(saves) == 2 and saves[1][1]["kiloPower"] == 3.5
+    # the rule was read once
+    assert len([x for x in client.calls if x[0] == "rule"]) == 1
 
 
-async def test_same_command_twice_writes_only_the_window() -> None:
-    client = FakeClient()
-    c = ctl.Controller(client, "1", "tou_v2")
-    c.enabled = True
+async def test_a_new_action_is_saved_and_a_standing_one_renewed() -> None:
+    c, client = controller()
     await c.write(-2000, telemetry=telemetry(), now=NOW)
-    client.writes.clear()
-    later = NOW + dt.timedelta(minutes=5)
+    await c.write(100, telemetry=telemetry(), now=NOW + dt.timedelta(seconds=10))
+    assert [x[1]["actions"] for x in client.calls if x[0] == "save"] == ["A002", "A003"]
+    later = NOW + dt.timedelta(seconds=10 + RENEW_S)
     assert c.renewal_due(later)
-    await c.write(-2000, telemetry=telemetry(), now=later)
-    assert client.writes == [(CIDS.discharge_time, "10:08-10:18", "10:03-10:13")]
+    await c.write(100, telemetry=telemetry(), now=later)
+    assert [x[1]["actions"] for x in client.calls if x[0] == "save"] == ["A002", "A003", "A003"]
+    assert not c.renewal_due(later)
 
 
-async def test_release_clears_only_after_a_write() -> None:
-    client = FakeClient()
-    c = ctl.Controller(client, "1", "tou_v2")
-    c.enabled = True
+async def test_zero_hands_back_only_what_was_saved() -> None:
+    c, client = controller()
+    await c.write(0, telemetry=telemetry(), now=NOW)
+    assert client.sent() == [] and c.result == "ack"
+    await c.write(-2000, telemetry=telemetry(), now=NOW)
+    await c.write(0, telemetry=telemetry(), now=NOW + dt.timedelta(seconds=10))
+    assert client.sent()[-1] == ("running", False)
+    # the next command starts the stopped strategy again after saving it
+    await c.write(-2000, telemetry=telemetry(), now=NOW + dt.timedelta(seconds=20))
+    assert [x[0] for x in client.sent()[-2:]] == ["save", "running"] and client.sent()[-1] == ("running", True)
+
+
+async def test_a_stopped_strategy_is_started_after_saving() -> None:
+    c, client = controller()
+    await c.write(-2000, telemetry=telemetry(strategy_running=False), now=NOW)
+    assert [x[0] for x in client.sent()] == ["save", "running"] and client.sent()[-1] == ("running", True)
+
+
+async def test_switching_off_hands_back_and_nothing_when_nothing_was_saved() -> None:
+    c, client = controller()
     c.enabled = False
     await c.release(telemetry=telemetry(), now=NOW)
-    assert client.reads == 0 and c.reason == ctl.CONTROL_OFF
-
+    assert client.sent() == []
     c.enabled = True
     await c.write(-2000, telemetry=telemetry(), now=NOW)
     c.enabled = False
     await c.release(telemetry=telemetry(), now=NOW)
-    assert client.current == idle_slots() and c.reason == ctl.HANDED_BACK
+    assert client.sent()[-1] == ("running", False)
+    assert c.reason == ctl.HANDED_BACK
 
 
-async def test_restored_on_clears_when_turned_off() -> None:
-    client = FakeClient(current=idle_slots() | {CIDS.charge_switch: "1", CIDS.charge_time: "03:00-03:10",
-                                                CIDS.charge_current: "8"})
-    c = ctl.Controller(client, "1", "tou_v2")
+async def test_after_a_restart_switching_off_hands_back() -> None:
+    c, client = controller(enabled=False)
     c.restore_on()
     c.enabled = False
     await c.release(telemetry=telemetry(), now=NOW)
-    assert client.current == idle_slots()
+    assert client.sent() == [("running", False)]
 
 
-async def test_portal_refusal_is_a_nak_and_off_keeps_it() -> None:
-    client = FakeClient(fail_write=True)
-    c = ctl.Controller(client, "1", "tou_v2")
-    c.enabled = True
+async def test_a_plant_without_real_time_control_is_refused_and_nothing_is_sent() -> None:
+    c, client = controller(FakeClient(strategies=[{"strategyTemplateCode": "ST001", "strategyCode": "S001"}]))
     await c.write(-2000, telemetry=telemetry(), now=NOW)
-    assert c.result == "nak" and "refused" in c.reason
-    c.enabled = False
+    assert client.sent() == [] and c.result == "nak" and "ST004" in c.reason
+
+
+async def test_a_rule_without_standby_or_in_current_is_refused() -> None:
+    rule = dict(RULE, realTimeActions=RULE["realTimeActions"][:2], deviceActionVos=[])
+    c, client = controller(FakeClient(rule=rule))
     await c.write(-2000, telemetry=telemetry(), now=NOW)
-    assert c.result == "nak"
-
-
-async def test_unknown_voltage_is_refused() -> None:
-    client = FakeClient()
-    c = ctl.Controller(client, "1", "tou_v2")
-    c.enabled = True
-    await c.write(-2000, telemetry=telemetry(battery_voltage=None), now=NOW)
-    assert client.writes == [] and "voltage" in c.reason
-
-
-async def test_hand_back_restores_the_owners_slot() -> None:
-    owner = idle_slots() | {CIDS.charge_switch: "1", CIDS.charge_time: "02:00-05:00", CIDS.charge_current: "20",
-                            CIDS.charge_soc: "80"}
-    client = FakeClient(current=owner)
-    c = ctl.Controller(client, "1", "tou_v2")
-    c.enabled = True
+    assert client.sent() == [] and c.result == "nak"
+    c, client = controller(FakeClient(rule=dict(RULE, cdcParamType="current")))
     await c.write(-2000, telemetry=telemetry(), now=NOW)
-    assert client.current[CIDS.charge_switch] == "0" and client.current[CIDS.discharge_switch] == "1"
-    await c.write(0, telemetry=telemetry(), now=NOW + dt.timedelta(minutes=5))
-    assert client.current == owner
-    # Switching off afterwards changes nothing more.
-    client.writes.clear()
-    c.enabled = False
-    await c.release(telemetry=telemetry(), now=NOW + dt.timedelta(minutes=6))
-    assert client.writes == [] and client.current == owner
+    assert client.sent() == [] and c.result == "nak"
 
 
-async def test_not_a_tou_v2_inverter_sends_nothing() -> None:
-    client = FakeClient(current=idle_slots() | {CIDS.check_cid: "0"})
-    c = ctl.Controller(client, "1", "tou_v2")
-    c.enabled = True
+async def test_a_refusal_is_a_nak_and_the_next_setpoint_tries_again() -> None:
+    c, client = controller(FakeClient(refuse="not allowed"))
     await c.write(-2000, telemetry=telemetry(), now=NOW)
-    assert client.writes == [] and c.result == "nak" and "6798" in c.reason
+    assert c.result == "nak" and "not allowed" in c.reason
+    client.refuse = None
+    await c.write(-2000, telemetry=telemetry(), now=NOW + dt.timedelta(seconds=10))
+    assert c.result == "ack"
+
+
+async def test_choosing_solis_ai_again_saves_its_rule_as_it_stands() -> None:
+    client = FakeClient(rule={"strategyCode": "S001", "x": 1, "stationGridValidation": {"a": 1}})
+    await ctl.select_strategy(client, "1", ctl.SOLIS_AI, 3)
+    body = client.calls[-1][1]
+    assert client.calls[-1][0] == "save"
+    assert body["strategyTemplateCode"] == "ST001" and body["strategyCode"] == "S001" and body["x"] == 1
+    assert body["touscdSwitch"] == 1 and body["touscdVersion"] == 3

@@ -56,7 +56,7 @@
 
 const TYPE = "solis-house-card";
 const VALUES_TYPE = "solis-values-card";
-const VERSION = "0.3.0";
+const VERSION = "0.4.0";
 
 const TEXT = {
   sv: {

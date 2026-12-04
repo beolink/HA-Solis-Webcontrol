@@ -25,7 +25,7 @@ def fixture(name: str):
 class FakePortal:
     """Stands in for SolisWebClient; records every control call."""
 
-    instances: list["FakePortal"] = []
+    instances: list[FakePortal] = []
     refuse_login = False
 
     def __init__(self, session, username, password, *, utc_offset_h=0.0) -> None:
@@ -50,12 +50,20 @@ class FakePortal:
     async def inverter_detail(self, inverter_id):
         return dict(fixture("inverter_detail.json"), dataTimestamp=str(int(time.time() * 1000)))
 
-    async def read_cids(self, inverter_id, cids):
-        self.reads.append(cids)
-        return {}
+    async def strategies(self, station_id, touscd_version=""):
+        self.reads.append("strategies")
+        return [{"strategyTemplateCode": "ST001", "strategyCode": "S001"},
+                {"strategyTemplateCode": "ST004", "strategyCode": "S0040000000000"}]
 
-    async def write_cid(self, inverter_id, cid, value, old=None):
-        self.writes.append((cid, value))
+    async def strategy_rule(self, station_id, strategy_code, touscd_version=""):
+        self.reads.append(("rule", strategy_code))
+        return json.loads((FIXTURES / "strategy_rule_realtime.json").read_text())["data"]
+
+    async def save_rule(self, station_id, body):
+        self.writes.append(("save", body["strategyTemplateCode"], body.get("actions")))
+
+    async def set_strategy_running(self, station_id, running):
+        self.writes.append(("running", running))
 
 
 def _patches():
@@ -134,7 +142,7 @@ async def test_setpoint_with_the_switch_off_sends_nothing(hass: HomeAssistant) -
     assert hass.states.get("sensor.solis_last_command").state == "idle"
 
 
-async def test_switch_on_without_a_map_refuses_and_sends_nothing(hass: HomeAssistant) -> None:
+async def test_switch_on_sends_what_ems_asks_as_real_time_control(hass: HomeAssistant) -> None:
     FakePortal.instances.clear()
     entry = _entry()
     entry.add_to_hass(hass)
@@ -144,10 +152,17 @@ async def test_switch_on_without_a_map_refuses_and_sends_nothing(hass: HomeAssis
         await hass.async_block_till_done()
         await hass.services.async_call("switch", "turn_on", {"entity_id": "switch.solis_control_enabled"},
                                        blocking=True)
-    portal = FakePortal.instances[-1]
-    assert portal.reads == [] and portal.writes == []
-    assert hass.states.get("sensor.solis_last_command").state == "nak"
-    assert hass.states.get("binary_sensor.solis_following").state == "off"
+        portal = FakePortal.instances[-1]
+        # a setpoint of 0 asks nothing, so nothing is sent
+        assert portal.writes == []
+        await hass.services.async_call("number", "set_value",
+                                       {"entity_id": "number.solis_battery_power_setpoint", "value": -3000},
+                                       blocking=True)
+        assert portal.writes[0] == ("save", "ST004", "A002")
+        assert hass.states.get("sensor.solis_last_command").state == "ack"
+        await hass.services.async_call("switch", "turn_off", {"entity_id": "switch.solis_control_enabled"},
+                                       blocking=True)
+        assert portal.writes[-1] == ("running", False)
 
 
 class FullPortal(FakePortal):
@@ -191,7 +206,7 @@ async def test_the_new_sensors(hass: HomeAssistant) -> None:
     with p1, p2:
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
-    state = lambda e: hass.states.get(e).state  # noqa: E731
+    state = lambda e: hass.states.get(e).state
     assert float(state("sensor.solis_battery_capacity")) == 20
     assert float(state("sensor.solis_battery_stored_energy")) == 4
     assert float(state("sensor.solis_grid_power_l2")) == 1673
@@ -238,7 +253,7 @@ async def test_the_dashboard_option_builds_and_removes_it(hass: HomeAssistant) -
         await hass.async_block_till_done()
         result = await hass.config_entries.options.async_init(entry.entry_id)
         result = await hass.config_entries.options.async_configure(
-            result["flow_id"], {"scan_interval": 60, "cid_map": "none", "dashboard": True})
+            result["flow_id"], {"scan_interval": 60, "dashboard": True})
         await hass.async_block_till_done()
     assert result["type"] is FlowResultType.CREATE_ENTRY
     lovelace = hass.data["lovelace"]
@@ -255,7 +270,7 @@ async def test_the_dashboard_option_builds_and_removes_it(hass: HomeAssistant) -
     with p1, p2:
         result = await hass.config_entries.options.async_init(entry.entry_id)
         await hass.config_entries.options.async_configure(
-            result["flow_id"], {"scan_interval": 60, "cid_map": "none", "dashboard": False})
+            result["flow_id"], {"scan_interval": 60, "dashboard": False})
         await hass.async_block_till_done()
     assert "solis-webcontrol" not in dashboards
 
@@ -264,6 +279,7 @@ class StrategyPortal(FullPortal):
     """The whole answer, Solis AI running, and the portal's strategy switch."""
 
     switched: list[bool] = []
+    saved: list[str] = []
     agreement = False
 
     async def strategy_check(self, station_id):
@@ -272,9 +288,13 @@ class StrategyPortal(FullPortal):
     async def set_strategy_running(self, station_id, running):
         StrategyPortal.switched.append(running)
 
+    async def save_rule(self, station_id, body):
+        StrategyPortal.saved.append(body["strategyTemplateCode"])
+
 
 async def _set_up_with_strategy(hass: HomeAssistant):
     StrategyPortal.switched = []
+    StrategyPortal.saved = []
     StrategyPortal.agreement = False
     entry = _entry()
     entry.add_to_hass(hass)
@@ -294,13 +314,6 @@ async def test_solis_ai_switch_stops_and_starts_solis_ai(hass: HomeAssistant) ->
     p1, p2 = await _set_up_with_strategy(hass)
     try:
         assert hass.states.get("switch.solis_solis_ai").state == "on"
-        # EMS control cannot be turned on while Solis AI runs
-        with pytest.raises(HomeAssistantError) as err:
-            await hass.services.async_call("switch", "turn_on", {"entity_id": "switch.solis_control_enabled"},
-                                           blocking=True)
-        assert err.value.translation_key == "solis_ai_running"
-        assert hass.states.get("switch.solis_control_enabled").state == "off"
-
         await hass.services.async_call("switch", "turn_off", {"entity_id": "switch.solis_solis_ai"}, blocking=True)
         await hass.async_block_till_done()
         assert StrategyPortal.switched == [False]
@@ -352,3 +365,32 @@ async def test_no_solis_ai_switch_where_the_portal_says_nothing(hass: HomeAssist
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
     assert hass.states.get("switch.solis_solis_ai") is None
+
+
+class RealtimePortal(StrategyPortal):
+    """Real-time Control left as the plant's strategy, stopped."""
+
+    async def station_detail(self, station_id):
+        sta = await super().station_detail(station_id)
+        sta["smartEnergyConfig"] = dict(sta.get("smartEnergyConfig") or {}, strategyStatus=0,
+                                        currStrategyTemplateCode="ST004", currStrategyCode="S0040000000000")
+        return sta
+
+    async def strategy_rule(self, station_id, strategy_code, touscd_version=""):
+        return {"strategyCode": strategy_code}
+
+
+async def test_solis_ai_is_chosen_again_before_it_is_started(hass: HomeAssistant) -> None:
+    StrategyPortal.switched = []
+    StrategyPortal.saved = []
+    StrategyPortal.agreement = False
+    entry = _entry()
+    entry.add_to_hass(hass)
+    with patch("custom_components.solis_webcontrol.SolisWebClient", RealtimePortal), \
+            patch("custom_components.solis_webcontrol.config_flow.SolisWebClient", RealtimePortal):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        assert hass.states.get("switch.solis_solis_ai").state == "off"
+        await hass.services.async_call("switch", "turn_on", {"entity_id": "switch.solis_solis_ai"}, blocking=True)
+    assert StrategyPortal.saved == ["ST001"]
+    assert StrategyPortal.switched == [True]

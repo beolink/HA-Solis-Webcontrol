@@ -35,8 +35,9 @@ plant owner's user name and password.
   The logger itself reports about every five minutes.
 * Publishes the telemetry under the names EMS Steward reads, with a prefix of
   your choice (`solis` by default).
-* Has the EMS inverter contract's control entities, **off by default and not
-  yet run against a real inverter** (see Control below).
+* Has the EMS inverter contract's control entities, written as the portal's
+  Real-time Control, **off by default and not yet run against a real
+  inverter** (see Control below).
 
 The details of the portal are in [PROTOCOL.md](PROTOCOL.md).
 
@@ -162,73 +163,66 @@ consumption `sensor.solis_consumption_power`.
 
 `switch.<prefix>_solis_ai`, *Solis AI controls the inverter*, is on while
 SolisCloud's smart control (Solis AI, the strategy behind the *SolisCloud
-Dispatch* tag) plans the battery's charging from prices, the solar forecast
-and the consumption, and writes it to the inverter itself. It does what the
-smart control's on and off does in the portal
+Dispatch* tag) is the plant's strategy and runs: it plans the battery's
+charging from prices, the solar forecast and the consumption. It does what
+the smart control's on and off does in the portal
 (`/seng/stationStrategy/runtime/switch`, PROTOCOL.md):
 
-* **Off** stops Solis AI. This is what has to happen before EMS steers the
-  battery, as the two would otherwise take turns writing its schedule.
+* **Off** stops Solis AI; the inverter runs its own mode.
 * **On** asks the portal first, as its own switch does. Where SolisCloud
   wants the owner to accept an agreement, or says the plant cannot run it,
   the switch says so and nothing is changed; that is settled in the portal.
-* `switch.<prefix>_control_enabled` refuses to turn on while Solis AI runs,
-  and Solis AI refuses to start while it is on.
+  Where the control below has left Real-time Control as the plant's
+  strategy, Solis AI is chosen again (its rule saved as it stands) before
+  it is started.
+* Solis AI refuses to start while `switch.<prefix>_control_enabled` is on.
 * The switch is only there when the portal reports the strategy's state, and
   it refuses where the account may not control the plant or a virtual power
   plant has full control of it.
-
-**Not yet switched on a real plant.** What the inverter does in the time
-between Solis AI stopping and EMS taking over has not been seen.
 
 ## Control (off, unverified)
 
 The EMS inverter contract is here:
 
-* `number.<prefix>_battery_power_setpoint`: W, + charge, − discharge, 0 hands
-  the battery back to the inverter's own mode, 100 W holds.
+* `number.<prefix>_battery_power_setpoint`: W, **+ charge, − discharge**, 0
+  hands the battery back to the inverter's own mode, 100 W holds.
 * `switch.<prefix>_control_enabled`: **off by default. While it is off,
   nothing is built or sent to the inverter.**
 * `binary_sensor.<prefix>_following` and `sensor.<prefix>_last_command`
   (idle, pending, ack, nak, with the reason and the last command).
 * `number.<prefix>_grid_power_limit`: kept and reported, never sent.
 
-SolisCloud has no "charge at this power now". A command is written as
-time-of-use slot 1, a short window from now that is renewed every five
-minutes: a charge slot at W / battery voltage amperes, a discharge slot down
-to the owner's over-discharge SoC, or a charge slot at 0 A for a hold, with
-the slot's own on/off switch set to match. When the renewals stop, the window
-runs out within ten minutes and the inverter is back on its own mode. A
-setpoint of 0, and turning the switch off, gives slot 1 back as the owner had
-it before the first command (or switches it off and clears it, when that is
-not known after a restart). Slot 1 belongs to the driver while control is on.
+The setpoint is written as the portal's **Real-time Control**, one of the
+strategies in the plant page's EMS window (Solis AI, Peak-Valley Arbitrage,
+Manual Schedule, Real-time Control). It takes an action, a power and a
+number of hours, and saving it makes it the plant's strategy, so Solis AI
+stops. Unlike the portal's *Inverter control*, it needs no disclaimer and no
+command ids of the inverter's firmware.
 
-**Not ready for use, and not run on any inverter yet.** Before it is tried:
+| Setpoint | Real-time Control |
+|---|---|
+| above 150 W | Charge at the setpoint in kW (0.1 to the plant's limit, 12 kW here), up to 100 %, grid charging allowed |
+| 1 to 149 W (EMS's 100 W hold) | Standby: the battery neither charges nor discharges |
+| below 0 | Discharge at the setpoint in kW, down to the owner's over-discharge SoC (at least the window's 21 %) |
+| 0 | the portal's smart control is stopped; the inverter runs its own mode |
 
-1. **SolisCloud Dispatch.** The plant this was built for takes part in
-   SolisCloud's own grid optimisation scheduling (the portal says so when you
-   open *Inverter control*). It writes the same settings and will fight any
-   other controller. Switch off *Solis AI controls the inverter* (above)
-   first; the control switch refuses while it is on.
-2. **The portal's disclaimer.** Remote control in the portal needs the owner
-   to accept a disclaimer first. That is the owner's decision; the
-   integration does not accept it.
-3. **The command ids.** The option *Control map* is *None* by default, which
-   refuses every command. The *time-of-use, six slots* map uses cids known
-   from HMI 4B00 and later inverters; the S6-EH3P seen reports HMI 2204, so
-   they must be checked against the portal's control tree for this inverter
-   first. Even with a map chosen, the driver reads the slot's cids before
-   every write and refuses unless they answer as the map says, including cid
-   6798 answering 43605 (the way mkuthan/solis-cloud-control recognises a
-   six-slot inverter).
-4. **Grid charging** must be allowed in the inverter's storage mode; a charge
-   command is refused while it is not. The storage mode itself is never
-   written.
-5. **Daily repeat.** A time-of-use slot repeats every day until it is
-   cleared. The driver clears it when the setpoint goes to 0 and when the
-   switch goes off, but if Home Assistant stops for good in the middle of a
-   command, that ten-minute slot repeats daily until someone clears it in the
-   portal.
+Each command stands one hour. It is saved again when the action changes,
+when the power moves by 200 W or more, and after 40 minutes, so it does not
+run out while EMS still wants it. When the renewals stop (Home Assistant
+down, the link gone), the hour runs out by itself. The owner's export and
+import limits in the rule are sent back as they are. Turning the switch off
+stops the strategy if the driver saved anything. The rule is read from the
+portal once each time the switch goes on, and the driver refuses (nothing
+sent) where the plant's window has no Real-time Control with charge,
+discharge and standby set in power.
+
+**Not run on a real plant yet.** Open questions for the first live steps:
+
+1. What the plant does when an hour runs out without a renewal.
+2. Whether a save on a stopped strategy starts it (the driver starts it
+   after saving in case it does not).
+3. How fast the inverter follows a save; the portal's detail is a poll of
+   the logger, about every five minutes.
 
 Every live write needs the owner's go-ahead, step by step.
 

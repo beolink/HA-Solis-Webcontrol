@@ -49,11 +49,9 @@ def test_unwrap() -> None:
         c.unwrap("<html>")
 
 
-def test_records_and_cid_values() -> None:
+def test_records() -> None:
     assert c._records({"page": {"records": [{"id": 1}, None]}}) == [{"id": 1}]
     assert c._records([{"id": 2}]) == [{"id": 2}]
-    assert c._cid_values([{"cid": 5946, "msg": "10:00-10:10"}, [{"cid": "5948", "msg": 3}], {"x": 1}]) == \
-        {5946: "10:00-10:10", 5948: "3"}
 
 
 class FakeResponse:
@@ -121,19 +119,18 @@ async def test_refused_login_is_an_auth_error_and_verification_is_told_apart() -
     assert err.value.code in c.VERIFICATION_CODES
 
 
-async def test_write_cid_reads_the_per_command_verdict() -> None:
+async def test_save_rule_checks_first_and_sends_the_scene() -> None:
     session = FakeSession({
         "/user/login2": [{"code": "0", "data": {}}],
-        "/device/atCommand": [{"code": "0", "data": [{"code": "0", "msg": "ok"}]},
-                              {"code": "0", "data": [{"code": "1", "msg": "inverter refused"}]}],
+        "/seng/saveRule/check": [{"code": "0", "data": {}}],
+        "/seng/stationStrategy/saveRule": [{"code": "0", "data": {}}],
     })
     client = c.SolisWebClient(session, "o", "p")
-    await client.write_cid("9", 5948, "10", old="0")
-    _p, body, _h = session.sent[1]
-    assert body["cid"] == 5948 and body["value"] == "10" and body["yuanzhi"] == "0"
-    assert body["deviceId"] == "9" and body["deviceType"] == "inverter"
-    with pytest.raises(c.PortalError, match="inverter refused"):
-        await client.write_cid("9", 5948, "11")
+    await client.save_rule("7", {"actions": "A003", "strategyCode": "S1"})
+    paths = [p for p, _b, _h in session.sent]
+    assert paths == ["/user/login2", "/seng/saveRule/check", "/seng/stationStrategy/saveRule"]
+    _p, body, _h = session.sent[2]
+    assert body["stationId"] == "7" and body["scene"] == "v2" and body["actions"] == "A003"
 
 
 _DARK_REFUSAL = {"code": "1", "msg": "You have saved settings in the dark theme. Please switch dark theme \n"

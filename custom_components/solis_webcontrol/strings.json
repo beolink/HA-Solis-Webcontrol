@@ -53,22 +53,12 @@
         "title": "Settings",
         "data": {
           "scan_interval": "Poll interval",
-          "cid_map": "Control map",
           "dashboard": "Dashboard"
         },
         "data_description": {
           "scan_interval": "How often the portal is read. The logger reports about every five minutes.",
-          "cid_map": "Which remote-control commands this inverter takes. None refuses all control. Unverified on real hardware: see the README before choosing one.",
           "dashboard": "Builds a dashboard named Solis in the sidebar: the house in cross-section, energy, the grid per phase, the PV strings, the battery and the system (model, serial numbers, firmware). It is built again from the current entities every time this dialog is saved with the box ticked; what you changed by hand on its six tabs is replaced then, tabs you added yourself are kept. Unticked, the plant is taken off, and the dashboard goes with its last plant unless you added tabs of your own."
         }
-      }
-    }
-  },
-  "selector": {
-    "cid_map": {
-      "options": {
-        "tou_v2": "Time-of-use slots, six slots (HMI 4B00 and later)",
-        "none": "None (control refused)"
       }
     }
   },
@@ -347,9 +337,6 @@
     }
   },
   "exceptions": {
-    "solis_ai_running": {
-      "message": "Solis AI is running and would write over what this control writes. Turn off \"Solis AI controls the inverter\" first."
-    },
     "control_is_on": {
       "message": "Turn off \"Control enabled\" before starting Solis AI. Otherwise the two take turns writing the battery's schedule."
     },

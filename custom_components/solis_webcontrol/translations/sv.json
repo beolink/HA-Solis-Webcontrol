@@ -53,22 +53,12 @@
         "title": "Inställningar",
         "data": {
           "scan_interval": "Avläsningsintervall",
-          "cid_map": "Styrkarta",
           "dashboard": "Dashboard"
         },
         "data_description": {
           "scan_interval": "Hur ofta portalen läses. Loggern rapporterar ungefär var femte minut.",
-          "cid_map": "Vilka fjärrstyrningskommandon växelriktaren tar emot. Ingen nekar all styrning. Inte provat på riktig hårdvara: läs README innan du väljer.",
           "dashboard": "Bygger en dashboard som heter Solis i sidomenyn: huset i genomskärning, energi, elnätet per fas, solsträngarna, batteriet och systemet (modell, serienummer, firmware). Den byggs om från de aktuella entiteterna varje gång dialogen sparas med rutan ikryssad; det du ändrat för hand på dess sex flikar ersätts då, egna flikar står kvar. Utan kryss tas anläggningen bort, och dashboarden försvinner med den sista anläggningen om du inte lagt till egna flikar."
         }
-      }
-    }
-  },
-  "selector": {
-    "cid_map": {
-      "options": {
-        "tou_v2": "Tidsluckor, sex luckor (HMI 4B00 och senare)",
-        "none": "Ingen (styrning nekas)"
       }
     }
   },
@@ -347,9 +337,6 @@
     }
   },
   "exceptions": {
-    "solis_ai_running": {
-      "message": "Solis AI är igång och skulle skriva över det som styrningen skriver. Stäng av \"Solis AI styr växelriktaren\" först."
-    },
     "control_is_on": {
       "message": "Stäng av \"Styrning på\" innan Solis AI startas. Annars skriver de två batteriets schema om vartannat."
     },
