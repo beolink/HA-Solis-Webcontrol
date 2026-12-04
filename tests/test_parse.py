@@ -20,7 +20,9 @@ def test_recorded_night_sample(inverter_detail, station_detail) -> None:
     assert t.battery_direction == parse.DIRECTION_STANDBY
     assert t.measured_at == dt.datetime.fromtimestamp(1796404488, tz=dt.UTC)
     assert t.battery_voltage == pytest.approx(412.2)
-    assert t.max_charge_power == pytest.approx(50 * 412.2)
+    # 50 A × 412 V is 20.6 kW; the 12 kW inverter caps it
+    assert t.max_charge_power == 12000 and t.max_discharge_power == 12000
+    assert t.max_charge_current == 50
     assert t.storage_mode == 21 and parse.storage_mode_bits(21) == [0, 2, 4]
     assert t.rated_power_w == 12000
     assert t.model == "S6-EH3P12K-H-EU(21A)" and t.hmi_version == "2204"

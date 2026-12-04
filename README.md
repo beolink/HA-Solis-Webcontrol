@@ -77,7 +77,7 @@ Signs are EMS Steward's, the same as the Ferroamp drivers:
 | `sensor.<prefix>_solar_power` | W | PV (DC input) power |
 | `sensor.<prefix>_consumption_power` | W | house load |
 | `sensor.<prefix>_backup_load_power`, `_inverter_ac_power` | W | backup port, inverter AC output |
-| `sensor.<prefix>_max_charge_power`, `_max_discharge_power` | W | the lower of the BMS's and the inverter's current limit, × the battery's voltage |
+| `sensor.<prefix>_max_charge_power`, `_max_discharge_power` | W | the lower of the BMS's and the inverter's current limit, × the battery's voltage, at most the inverter's rated power |
 | `sensor.<prefix>_battery_capacity` | kWh | as entered in the portal |
 | `sensor.<prefix>_battery_stored_energy`, `_battery_usable_energy` | kWh | SoC × capacity; the part above the over-discharge SoC |
 | `sensor.<prefix>_grid_power_l1` … `_l3`, `_grid_current_l1` … `_l3`, `_grid_voltage_l1` … `_l3` | W, A, V | the grid meter per phase, **+ import** |

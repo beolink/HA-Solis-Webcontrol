@@ -286,18 +286,23 @@ class Telemetry:
         floor = self.overdischarge_soc or 0.0
         return max(0.0, self.battery_capacity_kwh * (self.soc - floor) / 100)
 
+    def _battery_limit_w(self, amps: float | None) -> float | None:
+        """W the battery can take or give: its current limit at its present
+        voltage, but never more than the inverter's rated power, which is
+        what its battery port can carry (the portal gives the limit in
+        ampere only: 50 A × 413 V would be 20.7 kW on a 12 kW inverter)."""
+        if amps is None or not self.battery_voltage:
+            return None
+        watts = amps * self.battery_voltage
+        return min(watts, self.rated_power_w) if self.rated_power_w else watts
+
     @property
     def max_charge_power(self) -> float | None:
-        """W: the battery's charge current limit at its present voltage."""
-        if self.max_charge_current is None or not self.battery_voltage:
-            return None
-        return self.max_charge_current * self.battery_voltage
+        return self._battery_limit_w(self.max_charge_current)
 
     @property
     def max_discharge_power(self) -> float | None:
-        if self.max_discharge_current is None or not self.battery_voltage:
-            return None
-        return self.max_discharge_current * self.battery_voltage
+        return self._battery_limit_w(self.max_discharge_current)
 
 
 def _text(value: Any) -> str | None:

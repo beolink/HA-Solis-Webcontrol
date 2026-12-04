@@ -5,6 +5,9 @@
 * The battery and the data logger are linked to the inverter by its device
   id. Home Assistant 2026.12 warns about the older way, which stops working
   in 2027.8; older cores keep it.
+* The battery's maximum charge and discharge power is capped at the
+  inverter's rated power. The portal gives the limits in ampere only, and
+  50 A at the battery's voltage came to 20.7 kW on a 12 kW inverter.
 
 ## 0.2.0 (unreleased)
 

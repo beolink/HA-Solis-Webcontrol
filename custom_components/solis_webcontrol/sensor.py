@@ -167,11 +167,12 @@ SENSORS: tuple[SolisSensorDescription, ...] = (
     SolisSensorDescription(
         key="max_charge_power", device_class=SensorDeviceClass.POWER, native_unit_of_measurement=UnitOfPower.WATT,
         suggested_display_precision=0, value=lambda t: t.max_charge_power, device=BATTERY,
-        attributes=lambda t: {"current_limit_a": t.max_charge_current}),
+        attributes=lambda t: {"current_limit_a": t.max_charge_current, "rated_power_w": t.rated_power_w}),
     SolisSensorDescription(
         key="max_discharge_power", device_class=SensorDeviceClass.POWER,
         native_unit_of_measurement=UnitOfPower.WATT, suggested_display_precision=0, device=BATTERY,
-        value=lambda t: t.max_discharge_power, attributes=lambda t: {"current_limit_a": t.max_discharge_current}),
+        value=lambda t: t.max_discharge_power, attributes=lambda t: {"current_limit_a": t.max_discharge_current,
+                                                                      "rated_power_w": t.rated_power_w}),
     # --- the battery -------------------------------------------------------
     SolisSensorDescription(
         key="battery_stored_energy", device_class=SensorDeviceClass.ENERGY_STORAGE,
