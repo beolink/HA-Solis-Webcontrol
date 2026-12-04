@@ -1,17 +1,19 @@
 # Changelog
 
-## 0.4.0 (unreleased)
+## 0.4.1 (unreleased)
 
 * The control writes EMS's setpoint as the portal's **Real-time Control**
   (the EMS window's strategy ST004): charge or discharge at the setpoint in
   kW, standby for EMS's hold, an hour at a time, saved again when the action
-  or the power changes and renewed every 40 minutes. A setpoint of 0 and
-  turning the switch off stop the strategy. No disclaimer and no inverter
-  command ids are involved, so the *Control map* option and the time-of-use
-  slot code are gone.
-* Turning the control on no longer waits for Solis AI to be off: the first
-  command makes Real-time Control the plant's strategy. Turning Solis AI on
-  again chooses it again first.
+  or the power changes and renewed every 40 minutes. No disclaimer and no
+  inverter command ids are involved, so the *Control map* option and the
+  time-of-use slot code are gone.
+* Saving the rule does not choose the strategy (seen live: Solis AI stayed
+  chosen, and starting then started Solis AI). The driver reads the plant's
+  strategy after every save and starts or stops it only while it is
+  Real-time Control; otherwise the command is a nak and nothing is started.
+* Turning Solis AI on where Real-time Control is chosen saves Solis AI's
+  rule again and starts it only if the portal then reports it as chosen.
 * The explanation of the setpoint had the sign the wrong way round: + is
   charge, − discharge, as the EMS contract says.
 

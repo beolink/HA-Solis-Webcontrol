@@ -112,6 +112,11 @@ class SolisCoordinator(DataUpdateCoordinator[SolisData]):
                     # This control left Real-time Control as the plant's
                     # strategy: Solis AI is chosen again first.
                     await select_strategy(self.client, self.station_id, SOLIS_AI, t.touscd_version)
+                    station = await self.client.station_detail(self.station_id)
+                    chosen = parse._strategy_field(station, "currStrategyTemplateCode")
+                    if chosen != SOLIS_AI:
+                        # Starting now would start whatever is chosen.
+                        raise _error("strategy_not_chosen", chosen=str(chosen))
             await self.client.set_strategy_running(self.station_id, running)
         except ControlRefused as err:
             raise _error("strategy_failed", reason=str(err)) from err

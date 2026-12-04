@@ -253,26 +253,28 @@ EXPLAIN: dict[str, Text] = {
     "solis_ai": Text(
         "På medan Solis AI, SolisCloud:s smarta styrning, själv planerar batteriets laddning efter "
         "elpris, solprognos och förbrukning. Brytaren gör samma sak som av och på för smart styrning i "
-        "SolisCloud-portalen. När Styrning på har lämnat Realtidsstyrning som vald strategi väljer "
-        "brytaren Solis AI igen innan den startas. Solis AI kan inte startas medan Styrning på är på, "
+        "SolisCloud-portalen. När Realtidsstyrning är vald strategi sparar brytaren Solis AI igen och "
+        "startar den bara om portalen då har valt den. Solis AI kan inte startas medan Styrning på är på, "
         "och kräver SolisCloud att ägaren godkänner ett avtal görs det i portalen.",
         "On while Solis AI, SolisCloud's smart control, plans the battery's charging itself from prices, "
         "the solar forecast and the consumption. The switch does what the smart control's on and off "
-        "does in the SolisCloud portal. Where Control enabled has left Real-time Control as the chosen "
-        "strategy, the switch chooses Solis AI again before starting it. Solis AI cannot be started "
+        "does in the SolisCloud portal. Where Real-time Control is the chosen strategy, the switch saves "
+        "Solis AI again and starts it only if the portal has then chosen it. Solis AI cannot be started "
         "while Control enabled is on, and should SolisCloud want the owner to accept an agreement, that "
         "is done in the portal."),
     "control_enabled": Text(
         "Slår på styrningen från EMS Steward. Av som standard, och då skickas ingenting till "
         "växelriktaren. På skickar integrationen det EMS ber om som SolisCloud:s Realtidsstyrning "
-        "(ladda, ladda ur eller vila, en timme i taget, förnyad medan EMS vill samma sak). Det gör "
-        "Realtidsstyrning till anläggningens strategi, så Solis AI slutar styra. Av lämnar tillbaka "
-        "till växelriktarens eget läge. Styrningen är inte provad mot en riktig växelriktare än.",
+        "(ladda, ladda ur eller vila, en timme i taget, förnyad medan EMS vill samma sak). Kommandot "
+        "verkar bara när Realtidsstyrning är vald strategi i portalens EMS-fönster; annars nekas det och "
+        "ingenting startas. Av lämnar tillbaka till växelriktarens eget läge. Styrningen är inte färdigprovad "
+        "mot en riktig växelriktare.",
         "Turns on control by EMS Steward. Off by default, and then nothing is sent to the inverter. On, "
         "the integration sends what EMS asks for as SolisCloud's Real-time Control (charge, discharge "
-        "or standby, an hour at a time, renewed while EMS wants the same). That makes Real-time Control "
-        "the plant's strategy, so Solis AI stops controlling. Off hands back to the inverter's own mode. "
-        "The control has not been tried on a real inverter yet."),
+        "or standby, an hour at a time, renewed while EMS wants the same). A command only takes effect "
+        "while Real-time Control is the chosen strategy in the portal's EMS window; otherwise it is refused "
+        "and nothing is started. Off hands back to the inverter's own mode. The control is not fully "
+        "tried on a real inverter yet."),
     "battery_power_setpoint": Text(
         "Den effekt EMS Steward vill att batteriet ska ladda eller ladda ur med. Positiv betyder "
         "laddning, negativ urladdning. Noll lämnar tillbaka till växelriktarens eget läge, och under "

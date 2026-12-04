@@ -139,7 +139,11 @@ to give the saved rule. Saving goes through `/seng/saveRule/check`
 (`stationId`) and then `/seng/stationStrategy/saveRule` with the rule, the
 form's fields, `stationId, touscdSwitch:1, strategyCode,
 strategyTemplateCode, touscdVersion, stationGridValidation, scene:"v2"`.
-Saving a strategy makes it the plant's current one, so Solis AI stops.
+Saving a rule does **not** make that strategy the plant's current one: on
+2026-12-04 a saved Real-time Control rule (A003, an hour) was stored with
+the rule's `status` 0 ("禁用", disabled), `currStrategyTemplateCode` stayed
+ST001, and `runtime/switch` with `targetStatus` 1 then started Solis AI.
+How the page changes the current strategy is not known yet.
 
 Real-time Control (ST004, the page's `fastControl` form): `actions` A001
 Charge, A002 Discharge, A003 Standby (`deviceActionVos` / `realTimeActions`);

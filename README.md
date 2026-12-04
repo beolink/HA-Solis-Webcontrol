@@ -172,9 +172,10 @@ the smart control's on and off does in the portal
 * **On** asks the portal first, as its own switch does. Where SolisCloud
   wants the owner to accept an agreement, or says the plant cannot run it,
   the switch says so and nothing is changed; that is settled in the portal.
-  Where the control below has left Real-time Control as the plant's
-  strategy, Solis AI is chosen again (its rule saved as it stands) before
-  it is started.
+  Where Real-time Control is the plant's strategy, Solis AI's rule is
+  saved again as it stands, and Solis AI is started only if the portal then
+  reports it as the chosen strategy; otherwise the switch says so and
+  nothing is started.
 * Solis AI refuses to start while `switch.<prefix>_control_enabled` is on.
 * The switch is only there when the portal reports the strategy's state, and
   it refuses where the account may not control the plant or a virtual power
@@ -195,32 +196,40 @@ The EMS inverter contract is here:
 The setpoint is written as the portal's **Real-time Control**, one of the
 strategies in the plant page's EMS window (Solis AI, Peak-Valley Arbitrage,
 Manual Schedule, Real-time Control). It takes an action, a power and a
-number of hours, and saving it makes it the plant's strategy, so Solis AI
-stops. Unlike the portal's *Inverter control*, it needs no disclaimer and no
-command ids of the inverter's firmware.
+number of hours. Unlike the portal's *Inverter control*, it needs no
+disclaimer and no command ids of the inverter's firmware.
+
+**Saving the rule does not choose the strategy.** On the first live step
+(2026-12-04, Standby for an hour) the portal stored the rule but kept Solis
+AI as the plant's strategy, and the driver's start switch then started Solis
+AI. Since then the driver reads the plant's strategy after every save and
+starts it only when it is Real-time Control; otherwise the command is a
+*nak* ("not made the plant's strategy") and nothing is started. A setpoint
+of 0 and the switch going off stop the strategy only while Real-time Control
+is chosen, so the owner's own strategy is never stopped. How the portal
+switches the chosen strategy is not known yet; until then Real-time Control
+has to be chosen in the portal's EMS window.
 
 | Setpoint | Real-time Control |
 |---|---|
 | above 150 W | Charge at the setpoint in kW (0.1 to the plant's limit, 12 kW here), up to 100 %, grid charging allowed |
 | 1 to 149 W (EMS's 100 W hold) | Standby: the battery neither charges nor discharges |
 | below 0 | Discharge at the setpoint in kW, down to the owner's over-discharge SoC (at least the window's 21 %) |
-| 0 | the portal's smart control is stopped; the inverter runs its own mode |
+| 0 | Real-time Control is stopped (only while it is the chosen strategy); the inverter runs its own mode |
 
 Each command stands one hour. It is saved again when the action changes,
 when the power moves by 200 W or more, and after 40 minutes, so it does not
 run out while EMS still wants it. When the renewals stop (Home Assistant
 down, the link gone), the hour runs out by itself. The owner's export and
-import limits in the rule are sent back as they are. Turning the switch off
-stops the strategy if the driver saved anything. The rule is read from the
+import limits in the rule are sent back as they are. The rule is read from the
 portal once each time the switch goes on, and the driver refuses (nothing
 sent) where the plant's window has no Real-time Control with charge,
 discharge and standby set in power.
 
-**Not run on a real plant yet.** Open questions for the first live steps:
+**Not proven on a real plant yet.** Open questions:
 
-1. What the plant does when an hour runs out without a renewal.
-2. Whether a save on a stopped strategy starts it (the driver starts it
-   after saving in case it does not).
+1. How the portal makes Real-time Control the chosen strategy.
+2. What the plant does when an hour runs out without a renewal.
 3. How fast the inverter follows a save; the portal's detail is a poll of
    the logger, about every five minutes.
 

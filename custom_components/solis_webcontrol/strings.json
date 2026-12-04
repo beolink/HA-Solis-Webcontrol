@@ -351,6 +351,9 @@
     },
     "strategy_failed": {
       "message": "SolisCloud did not switch Solis AI: {reason}"
+    },
+    "strategy_not_chosen": {
+      "message": "Solis AI was saved again, but SolisCloud kept {chosen} as the plant's strategy, so nothing was started. Choose Solis AI in the portal's EMS window."
     }
   }
 }

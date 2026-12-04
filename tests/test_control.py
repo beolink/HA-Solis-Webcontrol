@@ -26,8 +26,9 @@ def telemetry(**kw):
 
 
 class FakeClient:
-    def __init__(self, *, strategies=None, rule=None, refuse=None) -> None:
+    def __init__(self, *, strategies=None, rule=None, refuse=None, chosen="ST004", running=True) -> None:
         self.calls: list[tuple] = []
+        self.chosen, self.running = chosen, running
         self._strategies = strategies if strategies is not None else [
             {"strategyTemplateCode": "ST001", "strategyCode": "S001"},
             {"strategyTemplateCode": "ST004", "strategyCode": RULE["strategyCode"]}]
@@ -49,6 +50,11 @@ class FakeClient:
 
     async def set_strategy_running(self, station_id, running):
         self.calls.append(("running", running))
+        self.running = running
+
+    async def station_detail(self, station_id):
+        return {"smartEnergyConfig": {"currStrategyTemplateCode": self.chosen,
+                                      "strategyStatus": 1 if self.running else 0}}
 
     def sent(self) -> list[tuple]:
         return [c for c in self.calls if c[0] in ("save", "running")]
@@ -145,15 +151,44 @@ async def test_zero_hands_back_only_what_was_saved() -> None:
     await c.write(-2000, telemetry=telemetry(), now=NOW)
     await c.write(0, telemetry=telemetry(), now=NOW + dt.timedelta(seconds=10))
     assert client.sent()[-1] == ("running", False)
-    # the next command starts the stopped strategy again after saving it
+    # the next command starts the stopped Real-time Control again after saving
     await c.write(-2000, telemetry=telemetry(), now=NOW + dt.timedelta(seconds=20))
     assert [x[0] for x in client.sent()[-2:]] == ["save", "running"] and client.sent()[-1] == ("running", True)
 
 
-async def test_a_stopped_strategy_is_started_after_saving() -> None:
-    c, client = controller()
+async def test_a_stopped_real_time_control_is_started_after_saving() -> None:
+    c, client = controller(FakeClient(running=False))
     await c.write(-2000, telemetry=telemetry(strategy_running=False), now=NOW)
     assert [x[0] for x in client.sent()] == ["save", "running"] and client.sent()[-1] == ("running", True)
+    assert c.result == "ack"
+
+
+async def test_another_chosen_strategy_is_never_started() -> None:
+    """What happened live: the save was stored, Solis AI stayed chosen and
+    stopped, and starting then started Solis AI."""
+    c, client = controller(FakeClient(chosen="ST001", running=False))
+    await c.write(100, telemetry=telemetry(strategy_running=False), now=NOW)
+    assert [x[0] for x in client.sent()] == ["save"]
+    assert c.result == "nak" and "ST001" in c.reason
+    # the same setpoint again sends nothing more, and stays a nak
+    await c.write(100, telemetry=telemetry(), now=NOW + dt.timedelta(seconds=30))
+    assert [x[0] for x in client.sent()] == ["save"] and c.result == "nak"
+    # neither a setpoint of 0 nor the switch going off stops the owner's strategy
+    await c.write(0, telemetry=telemetry(), now=NOW + dt.timedelta(seconds=60))
+    c.enabled = False
+    await c.release(telemetry=telemetry(), now=NOW + dt.timedelta(seconds=90))
+    assert [x[0] for x in client.sent()] == ["save"]
+
+
+async def test_once_chosen_in_the_portal_the_standing_command_is_started() -> None:
+    client = FakeClient(chosen="ST001", running=False)
+    c, _ = controller(client)
+    await c.write(100, telemetry=telemetry(), now=NOW)
+    assert c.result == "nak"
+    client.chosen = "ST004"
+    await c.write(100, telemetry=telemetry(), now=NOW + dt.timedelta(seconds=30))
+    assert [x[0] for x in client.sent()] == ["save", "running"] and client.sent()[-1] == ("running", True)
+    assert c.result == "ack"
 
 
 async def test_switching_off_hands_back_and_nothing_when_nothing_was_saved() -> None:
@@ -169,12 +204,17 @@ async def test_switching_off_hands_back_and_nothing_when_nothing_was_saved() -> 
     assert c.reason == ctl.HANDED_BACK
 
 
-async def test_after_a_restart_switching_off_hands_back() -> None:
+async def test_after_a_restart_switching_off_hands_back_only_real_time_control() -> None:
     c, client = controller(enabled=False)
     c.restore_on()
     c.enabled = False
     await c.release(telemetry=telemetry(), now=NOW)
     assert client.sent() == [("running", False)]
+    c, client = controller(FakeClient(chosen="ST001"), enabled=False)
+    c.restore_on()
+    c.enabled = False
+    await c.release(telemetry=telemetry(), now=NOW)
+    assert client.sent() == []
 
 
 async def test_a_plant_without_real_time_control_is_refused_and_nothing_is_sent() -> None:

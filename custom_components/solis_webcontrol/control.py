@@ -4,9 +4,17 @@ portal's Real-time Control.
 SolisCloud's EMS window (the plant page's strategies: Solis AI, Peak-Valley
 Arbitrage, Manual Schedule, Real-time Control) has a strategy made for this:
 Real-time Control (template ST004) takes an action, a power and a number of
-hours, and the plant does that for those hours. Saving it makes it the
-plant's strategy, so Solis AI stops. No disclaimer is involved, unlike the
-portal's inverter control, and no command ids of the inverter's firmware.
+hours, and the plant does that for those hours. No disclaimer is involved,
+unlike the portal's inverter control, and no command ids of the inverter's
+firmware.
+
+Saving the rule does not by itself make Real-time Control the plant's
+strategy (seen live 2026-12-04: the rule was stored, Solis AI stayed
+chosen). The plant's strategy is therefore read after every save, and the
+portal's start switch is used only when Real-time Control is the chosen
+one; otherwise the command is a nak and nothing is started. Stopping, on a
+setpoint of 0 or the switch going off, likewise happens only while Real-time
+Control is chosen, so the owner's own strategy is never stopped.
 
 The contract's setpoint (W: + charge, − discharge, 0 hand back, a small
 charge a hold) becomes:
@@ -44,6 +52,7 @@ from typing import Any
 
 from .client import PortalError, SolisTransport
 from .const import DEADBAND_W, DURATION_H, HOLD_BELOW_W, RENEW_S
+from .parse import _strategy_field, strategy_running
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -56,6 +65,8 @@ FULL_SOC = 100
 
 CONTROL_OFF = "control is off"
 HANDED_BACK = "control is off; the inverter runs its own mode"
+NOT_CHOSEN = ("saved in Real-time Control, but SolisCloud has not made it the plant's strategy (chosen: "
+              "{template}); nothing was started. Choose Real-time Control in the portal's EMS window")
 
 
 class ControlRefused(Exception):
@@ -202,7 +213,6 @@ class Controller:
         self._standing: Target | None = None      # what the portal was last told
         self._may_stand = False                    # a command of the driver's may be running
         self._rule: dict[str, Any] | None = None   # Real-time Control's rule, read once per switch-on
-        self._stopped = False                      # the driver stopped the plant's strategy
         self.enabled = False
         self.setpoint_w = 0.0
         self.grid_limit_w: float | None = None     # kept and reported, never sent
@@ -240,22 +250,33 @@ class Controller:
 
     async def release(self, *, telemetry: Any, now: dt.datetime) -> None:
         """The switch went off: hand back at once if a command of the
-        driver's may run. Nothing is sent when none was ever saved."""
+        driver's may run. Nothing is sent when none was ever saved, nor
+        when the plant's strategy is not Real-time Control (stopping then
+        would stop the owner's own strategy, Solis AI among them)."""
         async with self._lock:
             self._rule = None
-            if not self._may_stand:
-                self._standing = None
+            standing, self._standing = self._may_stand, None
+            self._may_stand = False
+            if not standing:
                 self._set("idle", CONTROL_OFF)
                 return
             try:
+                template, running = await self._plant_strategy()
+                if template != REALTIME or running is False:
+                    self._set("idle", CONTROL_OFF)
+                    return
                 await self._client.set_strategy_running(self._station_id, False)
             except PortalError as err:
+                self._may_stand = True
                 self._set("nak", f"handing back failed: {err}")
                 return
-            self._may_stand = False
-            self._stopped = False
-            self._standing = None
             self._set("idle", HANDED_BACK, {"action": "return", "setpoint_w": 0.0, "at": now.isoformat()})
+
+    async def _plant_strategy(self) -> tuple[str | None, bool | None]:
+        """The plant's chosen strategy and whether it runs, read fresh from
+        the station detail."""
+        station = await self._client.station_detail(self._station_id)
+        return _strategy_field(station, "currStrategyTemplateCode"), strategy_running(station)
 
     async def _command(self, setpoint_w: float, *, telemetry: Any, now: dt.datetime) -> None:
         version = getattr(telemetry, "touscd_version", None)
@@ -263,34 +284,49 @@ class Controller:
         limits = rule.get("stationBatterySystemValidation") or {}
         target = target_for(setpoint_w, limits=limits, floor_soc=getattr(telemetry, "overdischarge_soc", None))
         if target.action == "return":
-            if not self._may_stand:
-                self._set("ack", None, {"action": "return", "setpoint_w": 0.0, "sent": False})
-                return
-            self._set("pending", None)
-            await self._client.set_strategy_running(self._station_id, False)
-            self._may_stand = False
-            self._stopped = True
-            self._standing = target
-            self._last_save = now
-            self._set("ack", None, {"action": "return", "setpoint_w": 0.0, "sent": True, "at": now.isoformat()})
+            await self._hand_back(now)
             return
         renewal = self._last_save is not None and now - self._last_save >= dt.timedelta(seconds=RENEW_S)
-        if same_command(self._standing, target) and not renewal:
+        same = same_command(self._standing, target) and not renewal
+        if same and self._may_stand:
             # What runs already does this: nothing to send.
             if self.result != "ack":
                 self._set("ack", None)
             return
         self._set("pending", None)
-        await self._client.save_rule(self._station_id, rule_body(rule, target, touscd_version=version))
-        if self._stopped or getattr(telemetry, "strategy_running", None) is False:
-            # Saving chooses the strategy; a stopped plant may need starting.
+        if not same:
+            await self._client.save_rule(self._station_id, rule_body(rule, target, touscd_version=version))
+            self._standing = target
+            self._last_save = now
+        command = {"action": target.action, "setpoint_w": setpoint_w, "kw": target.kw, "soc": target.soc,
+                   "hours": DURATION_H, "at": (self._last_save or now).isoformat()}
+        # Saving does not choose the strategy: the plant's chosen one is
+        # started only when it is Real-time Control, never another.
+        template, running = await self._plant_strategy()
+        if template != REALTIME:
+            self._may_stand = False
+            self._set("nak", NOT_CHOSEN.format(template=template or "none"), command)
+            return
+        if running is not True:
             await self._client.set_strategy_running(self._station_id, True)
-            self._stopped = False
         self._may_stand = True
-        self._standing = target
-        self._last_save = now
-        self._set("ack", None, {"action": target.action, "setpoint_w": setpoint_w, "kw": target.kw,
-                                "soc": target.soc, "hours": DURATION_H, "at": now.isoformat()})
+        self._set("ack", None, command)
+
+    async def _hand_back(self, now: dt.datetime) -> None:
+        """Setpoint 0: stop Real-time Control if it is the plant's strategy
+        and a command of the driver's may run; nothing otherwise."""
+        if not self._may_stand:
+            self._set("ack", None, {"action": "return", "setpoint_w": 0.0, "sent": False})
+            return
+        template, running = await self._plant_strategy()
+        self._may_stand = False
+        self._standing = None
+        if template != REALTIME or running is False:
+            self._set("ack", None, {"action": "return", "setpoint_w": 0.0, "sent": False})
+            return
+        self._set("pending", None)
+        await self._client.set_strategy_running(self._station_id, False)
+        self._set("ack", None, {"action": "return", "setpoint_w": 0.0, "sent": True, "at": now.isoformat()})
 
     async def _realtime_rule(self, version: Any) -> dict[str, Any]:
         """Real-time Control's rule, read from the portal once per switch-on:
