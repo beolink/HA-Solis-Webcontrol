@@ -128,6 +128,31 @@ refuses the switch where the station's `control` is not 1 (no rights) or
 `isJoined` is true (a virtual power plant's full control). Not yet switched
 on a real plant.
 
+### The EMS window's strategies (read 2026-12-04, not yet written)
+
+`/seng/stationStrategies` with `stationId, touscdVersion, scene:"v2"` lists
+the strategies; on the plant this was built for: ST001 Solis AI, ST002
+Semi-Automatic Mode (Peak-Valley Arbitrage), ST003 Manual Schedule, ST004
+Real-time Control. Each has its own `strategyCode` (S00…), which
+`/seng/stationStrategy/rule` (`stationId, strategyCode, touscdVersion`) takes
+to give the saved rule. Saving goes through `/seng/saveRule/check`
+(`stationId`) and then `/seng/stationStrategy/saveRule` with the rule, the
+form's fields, `stationId, touscdSwitch:1, strategyCode,
+strategyTemplateCode, touscdVersion, stationGridValidation, scene:"v2"`.
+Saving a strategy makes it the plant's current one, so Solis AI stops.
+
+Real-time Control (ST004, the page's `fastControl` form): `actions` A001
+Charge, A002 Discharge, A003 Standby (`deviceActionVos` / `realTimeActions`);
+`kiloPower` 0.1 to 12 kW where `cdcParamType` is "power" (`current` in A
+otherwise); `soc`, the charge cut-off (22 to 100) or discharge cut-off (21 to
+100); `durationHour` 1 to 24; `allowGridCharge`; the export and import limits
+(`sendEnergyPowerLimitSwitch/KiloPower`, `takeEnergyPowerLimitSwitch/
+KiloPower`). `/seng/realtime/query` (`stationId`) gives the limits and
+`chargeGridSettingSwitch`. The rule carries the portal's question whether a
+third-party EMS or VPP controls the plant (answering yes refuses), which the
+page asks before enabling; no disclaimer is involved. Every request carries
+`X-Theme: dark` (see the client).
+
 ## Remote control (not yet exercised)
 
 From the page bundle (`index-C9ZwvfpT.js`, `index-zDJfFNDr.js`):
