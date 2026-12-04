@@ -10,7 +10,7 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
@@ -29,6 +29,15 @@ from .const import (
 from .control import Controller
 
 _LOGGER = logging.getLogger(__name__)
+
+#: How long a switch of Solis AI is shown as asked for before the portal's
+#: own answer has to say so: the station detail lags the switch a little.
+STRATEGY_SETTLE = dt.timedelta(minutes=2)
+
+
+def _error(key: str, **placeholders: str) -> HomeAssistantError:
+    return HomeAssistantError(translation_domain=DOMAIN, translation_key=key,
+                              translation_placeholders=placeholders or None)
 
 
 @dataclass(frozen=True)
@@ -59,6 +68,8 @@ class SolisCoordinator(DataUpdateCoordinator[SolisData]):
         self.failures = 0
         # Set by entity.register_inverter before the platforms load.
         self.inverter_device_id: str | None = None
+        # What the owner last switched Solis AI to, and when.
+        self._strategy_asked: tuple[bool, dt.datetime] | None = None
 
     def _telemetry(self) -> parse.Telemetry | None:
         return self.data.telemetry if self.data else None
@@ -67,8 +78,46 @@ class SolisCoordinator(DataUpdateCoordinator[SolisData]):
         await self.control.write(watts, telemetry=self._telemetry(), now=dt_util.now())
         self.async_update_listeners()
 
+    @property
+    def solis_ai_running(self) -> bool | None:
+        """Whether Solis AI is running: what the owner just asked for while
+        the portal catches up, what the portal says otherwise."""
+        asked = self._strategy_asked
+        if asked is not None and dt_util.now() - asked[1] < STRATEGY_SETTLE:
+            return asked[0]
+        t = self._telemetry()
+        return t.strategy_running if t else None
+
+    async def async_set_solis_ai(self, running: bool) -> None:
+        """Start or stop Solis's smart control through the portal's own
+        switch. Starting it is refused while this integration's control is
+        on (the two would write the battery's schedule in turn) and where
+        the portal wants something only the owner can give there."""
+        t = self._telemetry()
+        if t is not None and t.strategy_switchable is False:
+            raise _error("strategy_not_allowed")
+        try:
+            if running:
+                if self.control.enabled:
+                    raise _error("control_is_on")
+                check = await self.client.strategy_check(self.station_id)
+                if check.get("popAgreement"):
+                    raise _error("strategy_agreement")
+                if str(check.get("status", "0")) != "0":
+                    raise _error("strategy_unsupported", status=str(check.get("status")))
+            await self.client.set_strategy_running(self.station_id, running)
+        except PortalError as err:
+            raise _error("strategy_failed", reason=str(err)) from err
+        _LOGGER.info("Solis AI %s through the portal", "started" if running else "stopped")
+        self._strategy_asked = (running, dt_util.now())
+        self.async_update_listeners()
+        await self.async_request_refresh()
+
     async def async_set_enabled(self, enabled: bool) -> None:
         now = dt_util.now()
+        if enabled and self.solis_ai_running:
+            # Solis AI rewrites the schedule this control writes.
+            raise _error("solis_ai_running")
         if enabled:
             self.control.enabled = True
             await self.control.write(self.control.setpoint_w, telemetry=self._telemetry(), now=now)

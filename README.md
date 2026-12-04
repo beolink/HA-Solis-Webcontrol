@@ -87,6 +87,7 @@ Signs are EMS Steward's, the same as the Ferroamp drivers:
 | `sensor.<prefix>_battery_state` | | charging, discharging, standby, offline |
 | `sensor.<prefix>_strategy` | | Solis's own scheduling strategy (*Solis AI* …) |
 | `binary_sensor.<prefix>_dispatch` | | on while SolisCloud Dispatch runs the battery |
+| `switch.<prefix>_solis_ai` | | *Solis AI controls the inverter*: on while Solis's smart control plans the battery; switch it off to let EMS steer (below) |
 | `binary_sensor.<prefix>_online`, `_logger_online`, `_battery_alarm` | | the portal says online and the sample is fresh; the logger's link; a battery alarm code |
 | `sensor.<prefix>_inverter_status`, `_storage_mode`, `_overdischarge_soc`, `_force_charge_soc`, `_offgrid_soc`, `_battery_voltage`, `_battery_current`, `_battery_soh`, `_bms_*`, `_inverter_temperature`, `_rated_power`, `_pv_capacity`, `_export_limit`, `_power_limit`, `_commissioned`, `_warranty_until`, `_last_update` | | diagnostics |
 
@@ -121,6 +122,15 @@ named **Solis** appears in the sidebar, with six tabs:
 * **System**: model, serial numbers and firmware of the inverter, the
   battery and the data logger, the inverter's status, and the control.
 
+Every value has a blue **ⓘ** after its name. It opens what the value
+means and where it comes from (SolisCloud's inverter or plant values, worked
+out by the integration, or the integration's own control), with a link to
+Home Assistant's own dialog for the entity; tapping the value opens that
+dialog too. The texts are in `explanations.py`, in Swedish and English, and
+the tests check that every entity has one. With resources kept in YAML and
+the card file not added, the tabs use Home Assistant's own tiles and rows,
+without the explanations.
+
 It is built again from the current entities each time the dialog is saved
 with the box ticked; what you changed by hand on its tabs is replaced then,
 tabs you added yourself are kept. Unticking it takes the plant off, and the
@@ -136,7 +146,9 @@ picture, with today's energy, Solis's strategy and a note while SolisCloud
 Dispatch runs the battery. It pauses off screen and stands still under
 *reduce motion*. The integration serves it at
 `/solis_webcontrol/solis-house-card.js` and adds it as a Lovelace resource; with
-resources kept in YAML, add that URL as a `module` resource by hand.
+resources kept in YAML, add that URL as a `module` resource by hand. The
+same file holds the values card (`custom:solis-values-card`) the other cards
+are.
 
 ### Binding in EMS Steward
 
@@ -145,6 +157,29 @@ SoC `sensor.solis_soc`, battery power `sensor.solis_battery_power` (keep
 *invert battery sign* on, as for Ferroamp: + means discharge here), grid power
 `sensor.solis_grid_power`, solar `sensor.solis_solar_power`, house
 consumption `sensor.solis_consumption_power`.
+
+## Solis AI
+
+`switch.<prefix>_solis_ai`, *Solis AI controls the inverter*, is on while
+SolisCloud's smart control (Solis AI, the strategy behind the *SolisCloud
+Dispatch* tag) plans the battery's charging from prices, the solar forecast
+and the consumption, and writes it to the inverter itself. It does what the
+smart control's on and off does in the portal
+(`/seng/stationStrategy/runtime/switch`, PROTOCOL.md):
+
+* **Off** stops Solis AI. This is what has to happen before EMS steers the
+  battery, as the two would otherwise take turns writing its schedule.
+* **On** asks the portal first, as its own switch does. Where SolisCloud
+  wants the owner to accept an agreement, or says the plant cannot run it,
+  the switch says so and nothing is changed; that is settled in the portal.
+* `switch.<prefix>_control_enabled` refuses to turn on while Solis AI runs,
+  and Solis AI refuses to start while it is on.
+* The switch is only there when the portal reports the strategy's state, and
+  it refuses where the account may not control the plant or a virtual power
+  plant has full control of it.
+
+**Not yet switched on a real plant.** What the inverter does in the time
+between Solis AI stopping and EMS taking over has not been seen.
 
 ## Control (off, unverified)
 
@@ -173,8 +208,8 @@ not known after a restart). Slot 1 belongs to the driver while control is on.
 1. **SolisCloud Dispatch.** The plant this was built for takes part in
    SolisCloud's own grid optimisation scheduling (the portal says so when you
    open *Inverter control*). It writes the same settings and will fight any
-   other controller. Decide which one steers the battery before turning this
-   on.
+   other controller. Switch off *Solis AI controls the inverter* (above)
+   first; the control switch refuses while it is on.
 2. **The portal's disclaimer.** Remote control in the portal needs the owner
    to accept a disclaimer first. That is the owner's decision; the
    integration does not accept it.

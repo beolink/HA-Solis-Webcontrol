@@ -98,3 +98,15 @@ def test_empty_answers_give_no_values() -> None:
     assert t.info == parse.Info()
     assert t.pv_strings == () and t.grid_phase_power == (None, None, None)
     assert t.stored_energy_kwh is None and t.usable_energy_kwh is None
+
+
+def test_solis_ai_running_and_switchable(full_inverter, full_station) -> None:
+    from custom_components.solis_webcontrol import parse as p
+
+    t = p.parse(full_inverter, full_station)
+    assert t.strategy_running is True and t.strategy_switchable is True
+    stopped = dict(full_station, smartEnergyConfig=dict(full_station["smartEnergyConfig"], strategyStatus=0))
+    assert p.parse(full_inverter, stopped).strategy_running is False
+    joined = dict(full_station, isJoined=True)
+    assert p.parse(full_inverter, joined).strategy_switchable is False
+    assert p.parse(full_inverter, {}).strategy_running is None

@@ -75,6 +75,8 @@ class SolisTransport(Protocol):
     async def inverter_detail(self, inverter_id: str) -> dict[str, Any]: ...
     async def read_cids(self, inverter_id: str, cids: list[int]) -> dict[int, str]: ...
     async def write_cid(self, inverter_id: str, cid: int, value: str, old: str | None = None) -> None: ...
+    async def strategy_check(self, station_id: str) -> dict[str, Any]: ...
+    async def set_strategy_running(self, station_id: str, running: bool) -> None: ...
 
 
 def web_key() -> str:
@@ -283,3 +285,18 @@ class SolisWebClient:
         first = data[0] if isinstance(data, list) and data and isinstance(data[0], dict) else {}
         if isinstance(data, list) and str(first.get("code", "0")) != "0":
             raise PortalError(str(first.get("msg") or f"the inverter refused cid {cid}"), str(first.get("code")))
+
+    async def strategy_check(self, station_id: str) -> dict[str, Any]:
+        """Whether Solis's smart control may be started on this plant, as the
+        portal asks before its own switch turns it on: ``status`` 0 means
+        yes, ``popAgreement`` that the owner must first accept an agreement
+        in the portal (PROTOCOL.md)."""
+        data = await self.call("/seng/stationStrategies", {"stationId": str(station_id)})
+        return data if isinstance(data, dict) else {}
+
+    async def set_strategy_running(self, station_id: str, running: bool) -> None:
+        """Start or stop Solis's smart control (Solis AI), the portal's
+        "EMS management mode" switch. Stopped, Solis no longer writes
+        charge and discharge schedules to the inverter."""
+        await self.call("/seng/stationStrategy/runtime/switch",
+                        {"stationId": str(station_id), "targetStatus": 1 if running else 0})

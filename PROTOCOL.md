@@ -110,6 +110,24 @@ day's energy under `dayEnergy`, `gridPurchasedDayEnergy`, `gridSellDayEnergy`,
 `batteryChargeEnergy`, `batteryDischargeEnergy`, `homeLoadEnergy`. Its battery
 lifetime totals read 0 where the inverter's do not.
 
+## Solis's smart control (Solis AI)
+
+From the page bundle (`useStationGuide-*.js`, `index-CdxB3iBQ.js`), the
+portal's "EMS management mode" switch on the plant page:
+
+| Path | Body | Purpose |
+|---|---|---|
+| `/seng/stationStrategies` | `stationId` | before starting: `data.status` 0 = may start (1, 2, 12 not supported, 3 offline, 4 a third-party logger, 5, 6, 56 a trial applied for); `popAgreement` with `agreementType`, `agreementUrl` = the owner must accept an agreement first |
+| `/seng/stationStrategy/runtime/switch` | `stationId, targetStatus` (1 start, 0 stop) | starts or stops the current strategy; success is `code` "0" |
+| `/seng/stationStrategy/rule`, `/seng/stationStrategy/saveRule` | | a strategy's rules (not used) |
+
+The state is `smartEnergyConfig.strategyStatus` in the station detail (1
+running), with `currStrategyName` / `currStrategyTemplateCode` (ST001 = Solis
+AI, the same code as the inverter's *SolisCloud Dispatch* tag). The page
+refuses the switch where the station's `control` is not 1 (no rights) or
+`isJoined` is true (a virtual power plant's full control). Not yet switched
+on a real plant.
+
 ## Remote control (not yet exercised)
 
 From the page bundle (`index-C9ZwvfpT.js`, `index-zDJfFNDr.js`):

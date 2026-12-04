@@ -82,3 +82,42 @@ def test_nothing_to_show() -> None:
     assert views.build_dashboard([], "en")["views"] == []
     assert "removed" in views.notification_text("en", 0)
     assert "1 anläggning" in views.notification_text("sv", 1)
+
+
+def _values_cards(d):
+    return [c for v in d["views"] for c in _cards(v) if c["type"] == views.VALUES_TYPE]
+
+
+def test_every_value_has_its_i() -> None:
+    d = views.build_dashboard([_plant([*ALL, "solis_ai"])], "sv")
+    cards = _values_cards(d)
+    assert cards and all(c["explain"] == "Förklaring" and c["more_info"] == "Mer info" for c in cards)
+    items = [i for c in cards for i in c["items"]]
+    assert all(i.get("explanation") and i.get("source") for i in items)
+    soc = next(i for i in items if i["entity"] == "sensor.solis_soc")
+    assert soc["explanation"].startswith("Hur fullt batteriet är")
+    assert all(c["type"] not in ("tile", "entities") for v in d["views"] for c in _cards(v))
+
+
+def test_solis_ai_is_on_the_overview_and_first_under_control() -> None:
+    d = views.build_dashboard([_plant([*ALL, "solis_ai"])], "en")
+    overview = [i["entity"] for c in _values_cards({"views": [d["views"][0]]}) for i in c["items"]]
+    assert "sensor.solis_solis_ai" in overview
+    system = next(v for v in d["views"] if v["path"] == "system")
+    control = [c for c in _cards(system) if c["type"] == views.VALUES_TYPE][-1]
+    assert control["layout"] == "list" and control["items"][0]["entity"] == "sensor.solis_solis_ai"
+
+
+def test_without_the_card_file_home_assistants_own_cards() -> None:
+    d = views.build_dashboard([_plant(ALL)], "en", house_card=False)
+    assert not _values_cards(d)
+    types = {c["type"] for v in d["views"] for c in _cards(v)}
+    assert {"tile", "entities"} <= types
+
+
+def test_a_name_a_person_gave_is_kept() -> None:
+    plant = _plant(ALL)
+    plant["names"] = {"soc": "Batteriet"}
+    d = views.build_dashboard([plant], "sv")
+    soc = next(i for c in _values_cards(d) for i in c["items"] if i["entity"] == "sensor.solis_soc")
+    assert soc["name"] == "Batteriet"

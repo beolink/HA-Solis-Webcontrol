@@ -255,6 +255,12 @@ class Telemetry:
     # Solis's own scheduling
     strategy: str | None = None
     strategies: tuple[str, ...] = ()
+    #: Whether Solis's smart control (Solis AI) is running and so writes
+    #: the battery's schedule itself; None when the portal does not say.
+    strategy_running: bool | None = None
+    #: Whether this account may switch it: the portal's ``control`` is 1 and
+    #: the plant is not in a virtual power plant's full control.
+    strategy_switchable: bool | None = None
     dispatch: bool | None = None
     info: Info = field(default_factory=lambda: Info())
 
@@ -368,6 +374,18 @@ def _strategy(sta: dict[str, Any]) -> tuple[str | None, tuple[str, ...]]:
     name = _text(config.get("currStrategyName") or config.get("showStrategyName"))
     supported = tuple(x.strip() for x in str(config.get("supportStrategyNamesStr") or "").split(",") if x.strip())
     return name, supported
+
+
+def strategy_running(sta: dict[str, Any]) -> bool | None:
+    config = sta.get("smartEnergyConfig")
+    status = _int(config.get("strategyStatus")) if isinstance(config, dict) else None
+    return None if status is None else status == 1
+
+
+def strategy_switchable(sta: dict[str, Any]) -> bool | None:
+    if "control" not in sta:
+        return None
+    return _int(sta.get("control")) == 1 and not sta.get("isJoined")
 
 
 def info(inverter: dict[str, Any] | None, station: dict[str, Any] | None) -> Info:
@@ -511,6 +529,8 @@ def parse(inverter: dict[str, Any] | None, station: dict[str, Any] | None) -> Te
         logger_online=None if collector is None else collector == 1,
         strategy=strategy,
         strategies=strategies,
+        strategy_running=strategy_running(sta),
+        strategy_switchable=strategy_switchable(sta),
         dispatch=dispatch_active(inv),
         info=facts,
     )

@@ -340,7 +340,30 @@
     "switch": {
       "control_enabled": {
         "name": "Styrning på"
+      },
+      "solis_ai": {
+        "name": "Solis AI styr växelriktaren"
       }
+    }
+  },
+  "exceptions": {
+    "solis_ai_running": {
+      "message": "Solis AI är igång och skulle skriva över det som styrningen skriver. Stäng av \"Solis AI styr växelriktaren\" först."
+    },
+    "control_is_on": {
+      "message": "Stäng av \"Styrning på\" innan Solis AI startas. Annars skriver de två batteriets schema om vartannat."
+    },
+    "strategy_agreement": {
+      "message": "SolisCloud vill att anläggningens ägare godkänner ett avtal innan Solis AI startar. Starta det en gång i SolisCloud-portalen eller appen."
+    },
+    "strategy_unsupported": {
+      "message": "SolisCloud säger att Solis AI inte kan startas på anläggningen nu (status {status}). SolisCloud-portalen berättar varför."
+    },
+    "strategy_not_allowed": {
+      "message": "Det här SolisCloud-kontot får inte ändra anläggningens smarta styrning, eller så har ett virtuellt kraftverk full kontroll över anläggningen."
+    },
+    "strategy_failed": {
+      "message": "SolisCloud bytte inte läge för Solis AI: {reason}"
     }
   }
 }

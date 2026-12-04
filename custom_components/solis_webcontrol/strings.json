@@ -340,7 +340,30 @@
     "switch": {
       "control_enabled": {
         "name": "Control enabled"
+      },
+      "solis_ai": {
+        "name": "Solis AI controls the inverter"
       }
+    }
+  },
+  "exceptions": {
+    "solis_ai_running": {
+      "message": "Solis AI is running and would write over what this control writes. Turn off \"Solis AI controls the inverter\" first."
+    },
+    "control_is_on": {
+      "message": "Turn off \"Control enabled\" before starting Solis AI. Otherwise the two take turns writing the battery's schedule."
+    },
+    "strategy_agreement": {
+      "message": "SolisCloud wants the plant owner to accept an agreement before Solis AI starts. Start it once in the SolisCloud portal or app."
+    },
+    "strategy_unsupported": {
+      "message": "SolisCloud says Solis AI cannot start on this plant now (status {status}). The SolisCloud portal tells why."
+    },
+    "strategy_not_allowed": {
+      "message": "This SolisCloud account may not switch the plant's smart control, or a virtual power plant has full control of the plant."
+    },
+    "strategy_failed": {
+      "message": "SolisCloud did not switch Solis AI: {reason}"
     }
   }
 }

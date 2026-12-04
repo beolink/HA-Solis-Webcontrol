@@ -15,8 +15,13 @@ Six tabs: an overview with the house in cross-section (the integration's own
 card, www/solis-house-card.js) and today's figures; energy per day, month,
 year and in total; the grid per phase; the PV inputs; the battery; and the
 system: model, serial numbers and firmware of the inverter, the battery and
-the data logger, the inverter's status and the control. Apart from the house
-card only cards Home Assistant ships are used.
+the data logger, the inverter's status and the control.
+
+With the integration's card file in place (www/solis-house-card.js) every
+value is shown by its values card, with a blue "i" after the name that opens
+what the value means and where it comes from (explanations.py). Without it,
+on a YAML-mode dashboard, the same values are Home Assistant's own tiles and
+entity rows, without the explanations.
 """
 
 from __future__ import annotations
@@ -24,10 +29,13 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from typing import Any
 
+from . import explanations
+
 URL_PATH = "solis-webcontrol"   # Lovelace wants a hyphen in a dashboard's path
 TITLE = "Solis"
 ICON = "mdi:solar-power-variant"
 CARD_TYPE = "custom:solis-house-card"
+VALUES_TYPE = "custom:solis-values-card"
 
 OVERVIEW_PATH = "overview"
 ENERGY_PATH = "energy"
@@ -44,6 +52,7 @@ PERIODS = ("today", "month", "year", "total")
 
 TEXT = {
     "sv": {
+        "lang": "sv", "explain": "Förklaring", "more_info": "Mer info",
         "overview": "Översikt", "energy": "Energi", "grid": "Elnät", "solar": "Solceller", "battery": "Batteri",
         "system": "System", "now": "Just nu", "today": "Idag", "month": "Denna månad", "year": "I år",
         "total": "Totalt", "day": "Senaste dygnet", "daily": "Per dag, 30 dagar", "phases": "Faserna",
@@ -51,11 +60,13 @@ TEXT = {
         "strings": "Strängarna", "limits": "Gränser och inställningar", "soc": "Laddning",
         "devices": "Enheterna", "status": "Status", "control": "Styrning",
         "control_note": ("Styrningen är av som standard och inte provad mot en riktig växelriktare. "
-                         "Läs README innan den slås på."),
+                         "Läs README innan den slås på. Solis AI måste vara av först, annars skriver de "
+                         "två batteriets schema om vartannat."),
         "inverter": "Växelriktare", "battery_dev": "Batteri", "logger": "Datalogger", "model": "Modell",
         "model_id": "Modellkod", "serial": "Serienummer", "firmware": "Firmware", "maker": "Tillverkare",
     },
     "en": {
+        "lang": "en", "explain": "Explanation", "more_info": "More info",
         "overview": "Overview", "energy": "Energy", "grid": "Grid", "solar": "Solar", "battery": "Battery",
         "system": "System", "now": "Right now", "today": "Today", "month": "This month", "year": "This year",
         "total": "In total", "day": "The last day", "daily": "Per day, 30 days", "phases": "The phases",
@@ -63,7 +74,8 @@ TEXT = {
         "strings": "The strings", "limits": "Limits and settings", "soc": "State of charge",
         "devices": "The devices", "status": "Status", "control": "Control",
         "control_note": ("Control is off by default and not tried on a real inverter. "
-                         "Read the README before turning it on."),
+                         "Read the README before turning it on. Solis AI has to be off first, or the two "
+                         "take turns writing the battery's schedule."),
         "inverter": "Inverter", "battery_dev": "Battery", "logger": "Data logger", "model": "Model",
         "model_id": "Model code", "serial": "Serial number", "firmware": "Firmware", "maker": "Manufacturer",
     },
@@ -105,6 +117,33 @@ def _list(plant: Mapping[str, Any], keys: Iterable[str]) -> dict[str, Any] | Non
         if k in ents:
             rows.append({"entity": ents[k], "name": names[k]} if k in names else ents[k])
     return {"type": "entities", "entities": rows} if rows else None
+
+
+def _values(plant: Mapping[str, Any], keys: Iterable[str], text: Mapping[str, str], with_card: bool,
+            layout: str = "grid", columns: int = 6) -> list[dict[str, Any]]:
+    """The values with these keys: one values card, each with its "i", or
+    without the card file Home Assistant's tiles (grid) or one entities card
+    (list). Keys the plant lacks are left out."""
+    keys = [k for k in keys if k in plant["entities"]]
+    if not keys:
+        return []
+    if not with_card:
+        if layout == "list":
+            card = _list(plant, keys)
+            return [card] if card else []
+        return _tiles(plant, keys, columns)
+    ents, names = plant["entities"], plant.get("names") or {}
+    items = []
+    for k in keys:
+        item: dict[str, Any] = {"entity": ents[k]}
+        if k in names:
+            item["name"] = names[k]
+        if explained := explanations.explain(k, text["lang"]):
+            item["explanation"] = explained
+            item["source"] = explanations.source(k, text["lang"])
+        items.append(item)
+    return [{"type": VALUES_TYPE, "layout": layout, "explain": text["explain"], "more_info": text["more_info"],
+             "items": items}]
 
 
 def _graph(plant: Mapping[str, Any], keys: Iterable[str], title: str | None = None,
@@ -168,11 +207,11 @@ def overview_sections(plant: Mapping[str, Any], text: Mapping[str, str], several
                             span=2))
     out.append(_section(
         _heading(_title(text["now"], plant, several) if not card else text["now"], "mdi:flash"),
-        *_tiles(plant, ("solar_power", "grid_power", "battery_power", "consumption_power", "soc", "battery_state",
-                        "battery_usable_energy", "strategy"))))
+        *_values(plant, ("solar_power", "grid_power", "battery_power", "consumption_power", "soc", "battery_state",
+                         "battery_usable_energy", "strategy", "solis_ai"), text, with_card)))
     out.append(_section(
         _heading(text["today"], "mdi:calendar-today"),
-        *_tiles(plant, [f"{f}_today" for f in _FLOWS])))
+        *_values(plant, [f"{f}_today" for f in _FLOWS], text, with_card)))
     out.append(_section(
         _heading(text["day"], "mdi:chart-line"),
         _graph(plant, ("solar_power", "grid_power", "battery_power", "consumption_power")),
@@ -186,7 +225,7 @@ def energy_sections(plant: Mapping[str, Any], text: Mapping[str, str], several: 
     for period in PERIODS:
         out.append(_section(
             _heading(_title(text[period], plant, several), "mdi:counter"),
-            *_tiles(plant, [f"{f}_{period}" for f in _FLOWS])))
+            *_values(plant, [f"{f}_{period}" for f in _FLOWS], text, with_card)))
     ents = plant["entities"]
     totals = [ents[f"{f}_total"] for f in _FLOWS if f"{f}_total" in ents]
     if totals:
@@ -200,11 +239,11 @@ def grid_sections(plant: Mapping[str, Any], text: Mapping[str, str], several: bo
                   with_card: bool = False) -> list[dict[str, Any]]:
     out = [_section(
         _heading(_title(text["phases"], plant, several), "mdi:transmission-tower"),
-        *_tiles(plant, ("grid_power",), 12),
-        *_tiles(plant, [f"grid_power_{p}" for p in PHASES], 4),
-        *_tiles(plant, [f"grid_current_{p}" for p in PHASES], 4),
-        *_tiles(plant, [f"grid_voltage_{p}" for p in PHASES], 4),
-        *_tiles(plant, ("grid_frequency", "grid_power_factor")))]
+        *_values(plant, ("grid_power",), text, with_card, columns=12),
+        *_values(plant, [f"grid_power_{p}" for p in PHASES], text, with_card, columns=4),
+        *_values(plant, [f"grid_current_{p}" for p in PHASES], text, with_card, columns=4),
+        *_values(plant, [f"grid_voltage_{p}" for p in PHASES], text, with_card, columns=4),
+        *_values(plant, ("grid_frequency", "grid_power_factor"), text, with_card))]
     out.append(_section(
         _heading(text["day"], "mdi:chart-line"),
         _graph(plant, [f"grid_power_{p}" for p in PHASES], text["phase_power"]),
@@ -223,13 +262,13 @@ def solar_sections(plant: Mapping[str, Any], text: Mapping[str, str], several: b
                    with_card: bool = False) -> list[dict[str, Any]]:
     out = [_section(
         _heading(_title(text["solar"], plant, several), "mdi:solar-panel"),
-        *_tiles(plant, ("solar_power", "solar_energy_today", "pv_capacity", "solar_energy_total")))]
+        *_values(plant, ("solar_power", "solar_energy_today", "pv_capacity", "solar_energy_total"), text, with_card))]
     count = _string_count(plant)
     if count:
         cards: list[dict[str, Any] | None] = [_heading(text["strings"], "mdi:solar-panel-large")]
         for n in range(1, count + 1):
             cards.append(_heading(text["string"].format(n=n), subtitle=True))
-            cards += _tiles(plant, (f"pv{n}_power", f"pv{n}_voltage", f"pv{n}_current"), 4)
+            cards += _values(plant, (f"pv{n}_power", f"pv{n}_voltage", f"pv{n}_current"), text, with_card, columns=4)
         out.append(_section(*cards))
         out.append(_section(_heading(text["day"], "mdi:chart-line"),
                             _graph(plant, [f"pv{n}_power" for n in range(1, count + 1)])))
@@ -240,13 +279,14 @@ def battery_sections(plant: Mapping[str, Any], text: Mapping[str, str], several:
                      with_card: bool = False) -> list[dict[str, Any]]:
     out = [_section(
         _heading(_title(text["battery"], plant, several), "mdi:home-battery"),
-        *_tiles(plant, ("soc", "battery_state", "battery_power", "battery_usable_energy", "battery_stored_energy",
-                        "battery_capacity", "battery_soh", "battery_alarm")))]
+        *_values(plant, ("soc", "battery_state", "battery_power", "battery_usable_energy", "battery_stored_energy",
+                         "battery_capacity", "battery_soh", "battery_alarm"), text, with_card))]
     out.append(_section(
         _heading(text["limits"], "mdi:tune-vertical"),
-        _list(plant, ("max_charge_power", "max_discharge_power", "bms_charge_current_limit",
-                      "bms_discharge_current_limit", "overdischarge_soc", "force_charge_soc", "offgrid_soc",
-                      "battery_voltage", "bms_voltage", "bms_charge_voltage", "battery_current"))))
+        *_values(plant, ("max_charge_power", "max_discharge_power", "bms_charge_current_limit",
+                         "bms_discharge_current_limit", "overdischarge_soc", "force_charge_soc", "offgrid_soc",
+                         "battery_voltage", "bms_voltage", "bms_charge_voltage", "battery_current"),
+                 text, with_card, "list")))
     out.append(_section(
         _heading(text["day"], "mdi:chart-line"),
         _graph(plant, ("soc",), text["soc"]),
@@ -283,14 +323,15 @@ def system_sections(plant: Mapping[str, Any], text: Mapping[str, str], several: 
                             {"type": "markdown", "content": "\n\n".join(tables)}))
     out.append(_section(
         _heading(text["status"], "mdi:list-status"),
-        _list(plant, ("inverter_status", "online", "logger_online", "dispatch", "strategy", "storage_mode",
-                      "inverter_temperature", "rated_power", "pv_capacity", "battery_capacity", "export_limit",
-                      "power_limit", "commissioned", "warranty_until", "last_update"))))
+        *_values(plant, ("inverter_status", "online", "logger_online", "dispatch", "strategy", "storage_mode",
+                         "inverter_temperature", "rated_power", "pv_capacity", "battery_capacity", "export_limit",
+                         "power_limit", "commissioned", "warranty_until", "last_update"),
+                 text, with_card, "list")))
     out.append(_section(
         _heading(text["control"], "mdi:remote"),
         {"type": "markdown", "content": text["control_note"]} if "control_enabled" in ents else None,
-        _list(plant, ("control_enabled", "battery_power_setpoint", "last_command", "following",
-                      "grid_power_limit"))))
+        *_values(plant, ("solis_ai", "control_enabled", "battery_power_setpoint", "last_command", "following",
+                         "grid_power_limit"), text, with_card, "list")))
     return [s for s in out if s]
 
 

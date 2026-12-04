@@ -258,3 +258,97 @@ async def test_the_dashboard_option_builds_and_removes_it(hass: HomeAssistant) -
             result["flow_id"], {"scan_interval": 60, "cid_map": "none", "dashboard": False})
         await hass.async_block_till_done()
     assert "solis-webcontrol" not in dashboards
+
+
+class StrategyPortal(FullPortal):
+    """The whole answer, Solis AI running, and the portal's strategy switch."""
+
+    switched: list[bool] = []
+    agreement = False
+
+    async def strategy_check(self, station_id):
+        return {"status": 0, "popAgreement": StrategyPortal.agreement}
+
+    async def set_strategy_running(self, station_id, running):
+        StrategyPortal.switched.append(running)
+
+
+async def _set_up_with_strategy(hass: HomeAssistant):
+    StrategyPortal.switched = []
+    StrategyPortal.agreement = False
+    entry = _entry()
+    entry.add_to_hass(hass)
+    p1 = patch("custom_components.solis_webcontrol.SolisWebClient", StrategyPortal)
+    p2 = patch("custom_components.solis_webcontrol.config_flow.SolisWebClient", StrategyPortal)
+    p1.start()
+    p2.start()
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return p1, p2
+
+
+async def test_solis_ai_switch_stops_and_starts_solis_ai(hass: HomeAssistant) -> None:
+    import pytest
+    from homeassistant.exceptions import HomeAssistantError
+
+    p1, p2 = await _set_up_with_strategy(hass)
+    try:
+        assert hass.states.get("switch.solis_solis_ai").state == "on"
+        # EMS control cannot be turned on while Solis AI runs
+        with pytest.raises(HomeAssistantError) as err:
+            await hass.services.async_call("switch", "turn_on", {"entity_id": "switch.solis_control_enabled"},
+                                           blocking=True)
+        assert err.value.translation_key == "solis_ai_running"
+        assert hass.states.get("switch.solis_control_enabled").state == "off"
+
+        await hass.services.async_call("switch", "turn_off", {"entity_id": "switch.solis_solis_ai"}, blocking=True)
+        await hass.async_block_till_done()
+        assert StrategyPortal.switched == [False]
+        # the portal's detail still says running; what was asked for shows meanwhile
+        assert hass.states.get("switch.solis_solis_ai").state == "off"
+
+        await hass.services.async_call("switch", "turn_on", {"entity_id": "switch.solis_control_enabled"},
+                                       blocking=True)
+        assert hass.states.get("switch.solis_control_enabled").state == "on"
+        # and Solis AI cannot be started again while the control is on
+        with pytest.raises(HomeAssistantError) as err:
+            await hass.services.async_call("switch", "turn_on", {"entity_id": "switch.solis_solis_ai"},
+                                           blocking=True)
+        assert err.value.translation_key == "control_is_on"
+
+        await hass.services.async_call("switch", "turn_off", {"entity_id": "switch.solis_control_enabled"},
+                                       blocking=True)
+        await hass.services.async_call("switch", "turn_on", {"entity_id": "switch.solis_solis_ai"}, blocking=True)
+        assert StrategyPortal.switched == [False, True]
+        assert hass.states.get("switch.solis_solis_ai").state == "on"
+    finally:
+        p1.stop()
+        p2.stop()
+
+
+async def test_solis_ai_needing_the_owners_agreement_is_not_started(hass: HomeAssistant) -> None:
+    import pytest
+    from homeassistant.exceptions import HomeAssistantError
+
+    p1, p2 = await _set_up_with_strategy(hass)
+    try:
+        await hass.services.async_call("switch", "turn_off", {"entity_id": "switch.solis_solis_ai"}, blocking=True)
+        StrategyPortal.agreement = True
+        with pytest.raises(HomeAssistantError) as err:
+            await hass.services.async_call("switch", "turn_on", {"entity_id": "switch.solis_solis_ai"},
+                                           blocking=True)
+        assert err.value.translation_key == "strategy_agreement"
+        assert StrategyPortal.switched == [False]
+    finally:
+        p1.stop()
+        p2.stop()
+
+
+async def test_no_solis_ai_switch_where_the_portal_says_nothing(hass: HomeAssistant) -> None:
+    entry = _entry()
+    entry.add_to_hass(hass)
+    p1, p2 = _patches()
+    with p1, p2:
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    assert hass.states.get("switch.solis_solis_ai") is None

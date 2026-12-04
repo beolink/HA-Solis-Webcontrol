@@ -1,7 +1,15 @@
 # Changelog
 
-## 0.2.1 (unreleased)
+## 0.3.0 (unreleased)
 
+* *Solis AI controls the inverter*: a switch that stops and starts Solis's
+  smart control the way the portal's own switch does, so EMS can steer the
+  battery. EMS control refuses to turn on while Solis AI runs, and Solis AI
+  refuses to start while EMS control is on. Starting it asks the portal
+  first; an agreement the owner must accept is left to the portal.
+* Every value on the dashboard has a blue "i" that opens what it means and
+  where it comes from, in Swedish and English (explanations.py), through a
+  values card in the same file as the house card.
 * The battery and the data logger are linked to the inverter by its device
   id. Home Assistant 2026.12 warns about the older way, which stops working
   in 2027.8; older cores keep it.

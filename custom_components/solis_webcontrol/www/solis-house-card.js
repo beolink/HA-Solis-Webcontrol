@@ -31,12 +31,32 @@
  * under prefers-reduced-motion the dashes stand still. Nothing is written
  * to Home Assistant: the card only reads states.
  *
- * The pure helpers (flows, fmt*, sunPlace, levelColour) are exported for
- * the tests when the file runs in node.
+ * The pure helpers (flows, fmt*, sunPlace, levelColour, shortName) are
+ * exported for the tests when the file runs in node.
+ *
+ * The same file holds the values card the dashboard's other cards are:
+ *
+ *   type: custom:solis-values-card
+ *   layout: grid | list            # big figures in tiles, or rows
+ *   explain: Förklaring            # the "i"'s label, in the page's language
+ *   more_info: Mer info
+ *   items:
+ *     - entity: sensor.solis_soc
+ *       name: Laddning              # optional: the entity's own name otherwise
+ *       explanation: Hur fullt ...  # what the "i" opens
+ *       source: SolisCloud, ...     # where the value comes from
+ *
+ * Every value carries a blue "i" after its name, as on the CTC and NIBE
+ * pages. It opens the explanation underneath, with where the value comes
+ * from and a way into Home Assistant's own dialog; the value itself opens
+ * that dialog too. The "i" is a button with aria-expanded and
+ * aria-controls, named after the value it explains. Every string goes in
+ * as text, never as HTML.
  */
 
 const TYPE = "solis-house-card";
-const VERSION = "0.2.0";
+const VALUES_TYPE = "solis-values-card";
+const VERSION = "0.3.0";
 
 const TEXT = {
   sv: {
@@ -576,6 +596,186 @@ class SolisHouseCard extends Base {
   }
 }
 
+/** The entity's name without its device's name in front, the way Home
+ *  Assistant's own tiles show it: "Villa A Batteriets laddning"
+ *  under the device "Villa A" reads "Batteriets laddning". */
+function shortName(friendly, device) {
+  const name = String(friendly || "");
+  const prefix = String(device || "");
+  if (prefix && name.length > prefix.length && name.startsWith(prefix)) {
+    const rest = name.slice(prefix.length).replace(/^[\s:,-]+/, "");
+    if (rest) return rest.charAt(0).toUpperCase() + rest.slice(1);
+  }
+  return name;
+}
+
+const VALUES_STYLE = `
+  [hidden] { display: none !important; }
+  :host { display: block; }
+  ha-card { padding: 12px 16px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .tile { border-radius: 12px; padding: 8px 10px; background: var(--secondary-background-color, rgba(127,127,127,.08));
+          cursor: pointer; min-width: 0; }
+  .tile .label, .tile .big { display: block; }
+  .tile .big { font-size: 1.35em; font-weight: 500; line-height: 1.3; margin-top: 2px; overflow-wrap: anywhere; }
+  .grid .note { grid-column: 1 / -1; }
+  .row { display: flex; align-items: baseline; gap: 8px; padding: 6px 0; cursor: pointer; }
+  .row + .row, .note + .row { border-top: 1px solid var(--divider-color, rgba(127,127,127,.2)); }
+  .row .label { flex: 1; min-width: 0; }
+  .row .value { text-align: right; white-space: nowrap; }
+  .label { color: var(--primary-text-color); }
+  .tile .label { color: var(--secondary-text-color); font-size: .85em; }
+  .value, .big { font-variant-numeric: tabular-nums; }
+  .why { background: none; border: none; padding: 0 2px; margin-left: 2px; cursor: pointer; font: inherit;
+         color: var(--primary-color, #03a9f4); line-height: 1; }
+  .why:focus-visible { outline: 2px solid var(--primary-color, #03a9f4); outline-offset: 2px; border-radius: 50%; }
+  .note { color: var(--secondary-text-color); font-size: .85em; line-height: 1.45; padding: 2px 0 8px; }
+  .note .meta { display: block; margin-top: 4px; font-size: .9em; opacity: .85; }
+  .note a { color: var(--primary-color); cursor: pointer; text-decoration: underline; }
+`;
+
+let noteIds = 0;
+
+class SolisValuesCard extends Base {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._open = new Set();
+  }
+
+  setConfig(config) {
+    if (!config || !Array.isArray(config.items)) throw new Error("items is required");
+    this._config = config;
+    this._build();
+    if (this._hass) this._update();
+  }
+
+  set hass(hass) { this._hass = hass; this._update(); }
+  get hass() { return this._hass; }
+
+  getCardSize() { return Math.max(1, Math.ceil((this._config?.items?.length || 1) / 2)); }
+  getGridOptions() { return { columns: "full", rows: "auto" }; }
+
+  _moreInfo(entityId) {
+    this.dispatchEvent(new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId } }));
+  }
+
+  _build() {
+    const cfg = this._config;
+    const grid = cfg.layout === "grid";
+    const style = document.createElement("style");
+    style.textContent = VALUES_STYLE;
+    const card = document.createElement("ha-card");
+    const body = document.createElement("div");
+    body.className = grid ? "grid" : "list";
+    card.appendChild(body);
+    this.shadowRoot.replaceChildren(style, card);
+    this._rows = [];
+    for (const item of cfg.items) {
+      if (!item || !item.entity) continue;
+      const box = document.createElement("div");
+      box.className = grid ? "tile" : "row";
+      const label = document.createElement("span");
+      label.className = "label";
+      const name = document.createElement("span");
+      label.appendChild(name);
+      const value = document.createElement("span");
+      value.className = grid ? "big" : "value";
+      box.append(label, value);
+      const note = document.createElement("div");
+      note.className = "note";
+      note.id = `solis-note-${++noteIds}`;
+      note.hidden = !this._open.has(item.entity);
+      let why = null;
+      if (item.explanation) {
+        why = document.createElement("button");
+        why.className = "why";
+        why.type = "button";
+        why.textContent = "ⓘ";
+        why.setAttribute("aria-controls", note.id);
+        why.addEventListener("click", (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          this._toggle(row);
+        });
+        label.appendChild(why);
+      }
+      box.addEventListener("click", () => this._moreInfo(item.entity));
+      body.append(box, note);
+      const row = { item, name, value, note, why };
+      this._rows.push(row);
+      this._fill(row);
+    }
+  }
+
+  _toggle(row) {
+    if (row.note.hidden) this._open.add(row.item.entity);
+    else this._open.delete(row.item.entity);
+    this._fill(row);
+  }
+
+  _fill(row) {
+    const open = this._open.has(row.item.entity) && Boolean(row.item.explanation);
+    row.note.hidden = !open;
+    if (row.why) row.why.setAttribute("aria-expanded", String(open));
+    if (!open) return;
+    row.note.replaceChildren(row.item.explanation);
+    const meta = document.createElement("span");
+    meta.className = "meta";
+    if (row.item.source) meta.append(row.item.source, " · ");
+    const link = document.createElement("a");
+    link.textContent = this._config.more_info || "More info";
+    link.setAttribute("role", "button");
+    link.tabIndex = 0;
+    const go = (event) => { event.preventDefault(); event.stopPropagation(); this._moreInfo(row.item.entity); };
+    link.addEventListener("click", go);
+    link.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") go(event); });
+    meta.appendChild(link);
+    row.note.appendChild(meta);
+  }
+
+  _name(item, state) {
+    if (item.name) return item.name;
+    const hass = this._hass;
+    const entry = hass?.entities?.[item.entity];
+    const device = entry?.device_id ? hass?.devices?.[entry.device_id] : null;
+    const friendly = state?.attributes?.friendly_name || item.entity;
+    return shortName(friendly, device ? (device.name_by_user || device.name) : "");
+  }
+
+  _value(state) {
+    if (!state || state.state === "unavailable" || state.state === "unknown") return "–";
+    try {
+      if (typeof this._hass.formatEntityState === "function") return this._hass.formatEntityState(state);
+    } catch (err) { /* an older frontend: the raw state below */ }
+    const unit = state.attributes?.unit_of_measurement;
+    return unit ? `${state.state} ${unit}` : String(state.state);
+  }
+
+  _update() {
+    if (!this._hass || !this._rows) return;
+    const word = this._config.explain || "Explanation";
+    for (const row of this._rows) {
+      const state = this._hass.states[row.item.entity];
+      const name = this._name(row.item, state);
+      if (row.name.textContent !== name) row.name.textContent = name;
+      if (row.why) row.why.setAttribute("aria-label", `${word}: ${name}`);
+      const text = this._value(state);
+      if (row.value.textContent !== text) row.value.textContent = text;
+    }
+  }
+
+  static getStubConfig() {
+    return { layout: "list", items: [{ entity: "sensor.solis_soc", explanation: "How full the battery is." }] };
+  }
+}
+
+if (typeof customElements !== "undefined" && !customElements.get(VALUES_TYPE)) {
+  customElements.define(VALUES_TYPE, SolisValuesCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({ type: VALUES_TYPE, name: "Solis values", description: "Solis values, each with an explanation", preview: false });
+}
+
 if (typeof customElements !== "undefined" && !customElements.get(TYPE)) {
   customElements.define(TYPE, SolisHouseCard);
   window.customCards = window.customCards || [];
@@ -584,5 +784,5 @@ if (typeof customElements !== "undefined" && !customElements.get(TYPE)) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { flows, intensity, fmtKw, fmtW, fmtKwh, fmtPct, levelColour, sunPlace, daylight, stringGroups, stringPath, num };
+  module.exports = { flows, intensity, fmtKw, fmtW, fmtKwh, fmtPct, levelColour, sunPlace, daylight, stringGroups, stringPath, num, shortName };
 }
