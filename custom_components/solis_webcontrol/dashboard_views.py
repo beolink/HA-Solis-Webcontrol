@@ -60,8 +60,8 @@ TEXT = {
         "strings": "Strängarna", "limits": "Gränser och inställningar", "soc": "Laddning",
         "devices": "Enheterna", "status": "Status", "control": "Styrning",
         "control_note": ("Styrningen är av som standard och inte provad mot en riktig växelriktare. "
-                         "Läs README innan den slås på. Den verkar bara när Realtidsstyrning är vald "
-                         "strategi i portalens EMS-fönster."),
+                         "Läs README innan den slås på. Varje kommando sparas som SolisCloud:s "
+                         "Realtidsstyrning, som då tar över från Solis AI."),
         "inverter": "Växelriktare", "battery_dev": "Batteri", "logger": "Datalogger", "model": "Modell",
         "model_id": "Modellkod", "serial": "Serienummer", "firmware": "Firmware", "maker": "Tillverkare",
     },
@@ -74,8 +74,8 @@ TEXT = {
         "strings": "The strings", "limits": "Limits and settings", "soc": "State of charge",
         "devices": "The devices", "status": "Status", "control": "Control",
         "control_note": ("Control is off by default and not tried on a real inverter. "
-                         "Read the README before turning it on. It only takes effect while Real-time "
-                         "Control is the chosen strategy in the portal's EMS window."),
+                         "Read the README before turning it on. Each command is saved as SolisCloud's "
+                         "Real-time Control, which then takes over from Solis AI."),
         "inverter": "Inverter", "battery_dev": "Battery", "logger": "Data logger", "model": "Model",
         "model_id": "Model code", "serial": "Serial number", "firmware": "Firmware", "maker": "Manufacturer",
     },
