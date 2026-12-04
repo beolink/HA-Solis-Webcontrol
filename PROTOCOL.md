@@ -143,7 +143,33 @@ Saving a rule does **not** make that strategy the plant's current one: on
 2026-12-04 a saved Real-time Control rule (A003, an hour) was stored with
 the rule's `status` 0 ("禁用", disabled), `currStrategyTemplateCode` stayed
 ST001, and `runtime/switch` with `targetStatus` 1 then started Solis AI.
-How the page changes the current strategy is not known yet.
+How the page changes the current strategy is not known yet. What the page
+bundle (`index-CdxB3iBQ.js`, read 2026-12-04) and the plant show:
+
+* The EMS drawer's OK builds `{...rule, stationId, touscdSwitch:1, powerUnit,
+  strategyCode, touscdVersion, strategyTemplateCode, stationGridValidation}`
+  plus the form's fields (for ST004 the `fastControl` form: `actions,
+  current, soc, powerUnit, kiloPower, durationHour, allowGridCharge,
+  send/takeEnergyPowerLimitSwitch, send/takeEnergyKiloPower,
+  minDischargeProtectionSoc`), calls `/seng/saveRule/check` and, after the
+  third-party EMS question, `/seng/stationStrategy/saveRule`; then it only
+  refreshes. That is what the integration sends. There is no separate call
+  that selects a strategy.
+* The template codes in the bundle: ST001 Solis AI, ST002 and ST007
+  Peak-Valley, ST003 Manual Schedule, ST004 Real-time Control (`fastControl`),
+  ST101, ST102 (a simpler `realTimeControl` form: `actions, kiloPowerValue,
+  durationHour`), ST103.
+* The card's switch only ever sends `runtime/switch` with `targetStatus`;
+  turning it on asks `/seng/stationStrategies` first. Clicking the card while
+  stopped opens the drawer.
+* With the strategy stopped, the station detail has `currStrategyCode` ""
+  and `currStrategyTemplateCode` falling back to `defaultStrategyCode`
+  (ST001), plus `currStrategyRemainSeconds` / `currStrategyRemainMinutes`
+  (0; presumably the time left of a real-time command). Starting then
+  started Solis AI.
+
+So the likely rule is that a save chooses the strategy only while the plant's
+EMS is running, and a save while stopped only stores the rule. Not verified.
 
 Real-time Control (ST004, the page's `fastControl` form): `actions` A001
 Charge, A002 Discharge, A003 Standby (`deviceActionVos` / `realTimeActions`);
