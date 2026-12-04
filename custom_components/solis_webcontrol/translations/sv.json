@@ -53,11 +53,13 @@
         "title": "Inställningar",
         "data": {
           "scan_interval": "Avläsningsintervall",
-          "cid_map": "Styrkarta"
+          "cid_map": "Styrkarta",
+          "dashboard": "Dashboard"
         },
         "data_description": {
           "scan_interval": "Hur ofta portalen läses. Loggern rapporterar ungefär var femte minut.",
-          "cid_map": "Vilka fjärrstyrningskommandon växelriktaren tar emot. Ingen nekar all styrning. Inte provat på riktig hårdvara: läs README innan du väljer."
+          "cid_map": "Vilka fjärrstyrningskommandon växelriktaren tar emot. Ingen nekar all styrning. Inte provat på riktig hårdvara: läs README innan du väljer.",
+          "dashboard": "Bygger en dashboard som heter Solis i sidomenyn: huset i genomskärning, energi, elnätet per fas, solsträngarna, batteriet och systemet (modell, serienummer, firmware). Den byggs om från de aktuella entiteterna varje gång dialogen sparas med rutan ikryssad; det du ändrat för hand på dess sex flikar ersätts då, egna flikar står kvar. Utan kryss tas anläggningen bort, och dashboarden försvinner med den sista anläggningen om du inte lagt till egna flikar."
         }
       }
     }
@@ -176,6 +178,138 @@
           "ack": "Godtaget",
           "nak": "Nekat"
         }
+      },
+      "battery_stored_energy": {
+        "name": "Lagrad energi"
+      },
+      "battery_usable_energy": {
+        "name": "Användbar energi"
+      },
+      "force_charge_soc": {
+        "name": "SoC för tvångsladdning"
+      },
+      "offgrid_soc": {
+        "name": "Urladdningsgräns i ödrift"
+      },
+      "bms_voltage": {
+        "name": "BMS-spänning"
+      },
+      "bms_charge_voltage": {
+        "name": "BMS laddspänning"
+      },
+      "bms_charge_current_limit": {
+        "name": "BMS gräns laddström"
+      },
+      "bms_discharge_current_limit": {
+        "name": "BMS gräns urladdningsström"
+      },
+      "grid_frequency": {
+        "name": "Nätfrekvens"
+      },
+      "grid_power_factor": {
+        "name": "Nätets effektfaktor"
+      },
+      "grid_reactive_power": {
+        "name": "Nätets reaktiva effekt"
+      },
+      "inverter_status": {
+        "name": "Växelriktarens status"
+      },
+      "strategy": {
+        "name": "Solis strategi"
+      },
+      "inverter_frequency": {
+        "name": "Växelriktarens frekvens"
+      },
+      "inverter_reactive_power": {
+        "name": "Växelriktarens reaktiva effekt"
+      },
+      "inverter_apparent_power": {
+        "name": "Växelriktarens skenbara effekt"
+      },
+      "dc_bus_voltage": {
+        "name": "DC-bussens spänning"
+      },
+      "rated_power": {
+        "name": "Märkeffekt"
+      },
+      "pv_capacity": {
+        "name": "Installerad soleffekt (kWp)"
+      },
+      "export_limit": {
+        "name": "Exportgräns (EPM)"
+      },
+      "power_limit": {
+        "name": "Effektbegränsning"
+      },
+      "commissioned": {
+        "name": "Driftsatt"
+      },
+      "warranty_until": {
+        "name": "Garanti till"
+      },
+      "solar_energy_month": {
+        "name": "Solenergi denna månad"
+      },
+      "grid_import_month": {
+        "name": "Köpt el denna månad"
+      },
+      "grid_export_month": {
+        "name": "Såld el denna månad"
+      },
+      "battery_charge_month": {
+        "name": "Batteriladdning denna månad"
+      },
+      "battery_discharge_month": {
+        "name": "Batteriurladdning denna månad"
+      },
+      "consumption_month": {
+        "name": "Husets förbrukning denna månad"
+      },
+      "solar_energy_year": {
+        "name": "Solenergi i år"
+      },
+      "grid_import_year": {
+        "name": "Köpt el i år"
+      },
+      "grid_export_year": {
+        "name": "Såld el i år"
+      },
+      "battery_charge_year": {
+        "name": "Batteriladdning i år"
+      },
+      "battery_discharge_year": {
+        "name": "Batteriurladdning i år"
+      },
+      "consumption_year": {
+        "name": "Husets förbrukning i år"
+      },
+      "grid_phase_power": {
+        "name": "Nätets effekt {phase}"
+      },
+      "grid_phase_current": {
+        "name": "Nätets ström {phase}"
+      },
+      "grid_phase_voltage": {
+        "name": "Nätets spänning {phase}"
+      },
+      "inverter_phase_voltage": {
+        "name": "Växelriktarens spänning {phase}"
+      },
+      "inverter_phase_current": {
+        "name": "Växelriktarens ström {phase}"
+      },
+      "backup_phase_voltage": {
+        "name": "Backupspänning {phase}"
+      },
+      "pv_power": {
+        "name": "PV{n} effekt"
+      },
+      "pv_voltage": {
+        "name": "PV{n} spänning"
+      },
+      "pv_current": {
+        "name": "PV{n} ström"
       }
     },
     "binary_sensor": {
@@ -184,6 +318,15 @@
       },
       "following": {
         "name": "Följer kommandon"
+      },
+      "dispatch": {
+        "name": "SolisCloud Dispatch"
+      },
+      "logger_online": {
+        "name": "Dataloggern ansluten"
+      },
+      "battery_alarm": {
+        "name": "Batterilarm"
       }
     },
     "number": {

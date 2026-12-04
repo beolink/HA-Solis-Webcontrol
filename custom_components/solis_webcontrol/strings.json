@@ -53,11 +53,13 @@
         "title": "Settings",
         "data": {
           "scan_interval": "Poll interval",
-          "cid_map": "Control map"
+          "cid_map": "Control map",
+          "dashboard": "Dashboard"
         },
         "data_description": {
           "scan_interval": "How often the portal is read. The logger reports about every five minutes.",
-          "cid_map": "Which remote-control commands this inverter takes. None refuses all control. Unverified on real hardware: see the README before choosing one."
+          "cid_map": "Which remote-control commands this inverter takes. None refuses all control. Unverified on real hardware: see the README before choosing one.",
+          "dashboard": "Builds a dashboard named Solis in the sidebar: the house in cross-section, energy, the grid per phase, the PV strings, the battery and the system (model, serial numbers, firmware). It is built again from the current entities every time this dialog is saved with the box ticked; what you changed by hand on its six tabs is replaced then, tabs you added yourself are kept. Unticked, the plant is taken off, and the dashboard goes with its last plant unless you added tabs of your own."
         }
       }
     }
@@ -176,6 +178,138 @@
           "ack": "Accepted",
           "nak": "Refused"
         }
+      },
+      "battery_stored_energy": {
+        "name": "Stored energy"
+      },
+      "battery_usable_energy": {
+        "name": "Usable energy"
+      },
+      "force_charge_soc": {
+        "name": "Force-charge SoC"
+      },
+      "offgrid_soc": {
+        "name": "Off-grid over-discharge SoC"
+      },
+      "bms_voltage": {
+        "name": "BMS voltage"
+      },
+      "bms_charge_voltage": {
+        "name": "BMS charge voltage"
+      },
+      "bms_charge_current_limit": {
+        "name": "BMS charge current limit"
+      },
+      "bms_discharge_current_limit": {
+        "name": "BMS discharge current limit"
+      },
+      "grid_frequency": {
+        "name": "Grid frequency"
+      },
+      "grid_power_factor": {
+        "name": "Grid power factor"
+      },
+      "grid_reactive_power": {
+        "name": "Grid reactive power"
+      },
+      "inverter_status": {
+        "name": "Inverter status"
+      },
+      "strategy": {
+        "name": "Solis strategy"
+      },
+      "inverter_frequency": {
+        "name": "Inverter frequency"
+      },
+      "inverter_reactive_power": {
+        "name": "Inverter reactive power"
+      },
+      "inverter_apparent_power": {
+        "name": "Inverter apparent power"
+      },
+      "dc_bus_voltage": {
+        "name": "DC bus voltage"
+      },
+      "rated_power": {
+        "name": "Rated power"
+      },
+      "pv_capacity": {
+        "name": "PV capacity (kWp)"
+      },
+      "export_limit": {
+        "name": "Export limit (EPM)"
+      },
+      "power_limit": {
+        "name": "Output power limit"
+      },
+      "commissioned": {
+        "name": "Commissioned"
+      },
+      "warranty_until": {
+        "name": "Warranty until"
+      },
+      "solar_energy_month": {
+        "name": "Solar energy this month"
+      },
+      "grid_import_month": {
+        "name": "Grid import this month"
+      },
+      "grid_export_month": {
+        "name": "Grid export this month"
+      },
+      "battery_charge_month": {
+        "name": "Battery charge this month"
+      },
+      "battery_discharge_month": {
+        "name": "Battery discharge this month"
+      },
+      "consumption_month": {
+        "name": "House consumption this month"
+      },
+      "solar_energy_year": {
+        "name": "Solar energy this year"
+      },
+      "grid_import_year": {
+        "name": "Grid import this year"
+      },
+      "grid_export_year": {
+        "name": "Grid export this year"
+      },
+      "battery_charge_year": {
+        "name": "Battery charge this year"
+      },
+      "battery_discharge_year": {
+        "name": "Battery discharge this year"
+      },
+      "consumption_year": {
+        "name": "House consumption this year"
+      },
+      "grid_phase_power": {
+        "name": "Grid power {phase}"
+      },
+      "grid_phase_current": {
+        "name": "Grid current {phase}"
+      },
+      "grid_phase_voltage": {
+        "name": "Grid voltage {phase}"
+      },
+      "inverter_phase_voltage": {
+        "name": "Inverter voltage {phase}"
+      },
+      "inverter_phase_current": {
+        "name": "Inverter current {phase}"
+      },
+      "backup_phase_voltage": {
+        "name": "Backup voltage {phase}"
+      },
+      "pv_power": {
+        "name": "PV{n} power"
+      },
+      "pv_voltage": {
+        "name": "PV{n} voltage"
+      },
+      "pv_current": {
+        "name": "PV{n} current"
       }
     },
     "binary_sensor": {
@@ -184,6 +318,15 @@
       },
       "following": {
         "name": "Following commands"
+      },
+      "dispatch": {
+        "name": "SolisCloud Dispatch"
+      },
+      "logger_online": {
+        "name": "Data logger online"
+      },
+      "battery_alarm": {
+        "name": "Battery alarm"
       }
     },
     "number": {

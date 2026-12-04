@@ -21,7 +21,7 @@ from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.util import dt as dt_util
 
 from .client import SolisWebClient
-from .const import CONF_PASSWORD, CONF_USERNAME
+from .const import CONF_DASHBOARD, CONF_PASSWORD, CONF_USERNAME, DASHBOARD_PENDING
 from .coordinator import SolisCoordinator
 
 PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.SWITCH, Platform.NUMBER]
@@ -44,6 +44,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: SolisConfigEntry) -> boo
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_options_changed))
+    if entry.options.get(CONF_DASHBOARD) or entry.entry_id in hass.data.get(DASHBOARD_PENDING, ()):
+        # Imported here, so a house without the dashboard never loads it.
+        from . import dashboard
+
+        if entry.options.get(CONF_DASHBOARD):
+            # The card's file is served on every start; a newer version
+            # bumps its resource's cache-busting tag.
+            await dashboard.async_register_card(hass)
+        # The options were just saved: built (or taken away) now that the
+        # entities are what the new options make them.
+        await dashboard.async_apply_pending(hass, entry.entry_id)
     return True
 
 
@@ -53,3 +64,12 @@ async def _options_changed(hass: HomeAssistant, entry: SolisConfigEntry) -> None
 
 async def async_unload_entry(hass: HomeAssistant, entry: SolisConfigEntry) -> bool:
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: SolisConfigEntry) -> None:
+    hass.data.get(DASHBOARD_PENDING, set()).discard(entry.entry_id)
+    if entry.options.get(CONF_DASHBOARD):
+        # Off the dashboard with it, and the dashboard too if it was the last.
+        from . import dashboard
+
+        await dashboard.async_apply_safely(hass, exclude=entry.entry_id)

@@ -16,6 +16,7 @@ from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, OptionsFl
 from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.selector import (
+    BooleanSelector,
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
@@ -31,6 +32,7 @@ from .client import AuthError, PortalError, SolisWebClient
 from .const import (
     CID_MAPS,
     CONF_CID_MAP,
+    CONF_DASHBOARD,
     CONF_INVERTER_ID,
     CONF_INVERTER_SN,
     CONF_PASSWORD,
@@ -195,9 +197,24 @@ class SolisWebcontrolConfigFlow(ConfigFlow, domain=DOMAIN):
 
 class SolisWebcontrolOptionsFlow(OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        entry = self.config_entry
         if user_input is not None:
-            return self.async_create_entry(data={**self.config_entry.options, **user_input})
-        cur = {**self.config_entry.data, **self.config_entry.options}
+            options = {**entry.options, **user_input}
+            if options.get(CONF_DASHBOARD) or entry.options.get(CONF_DASHBOARD):
+                # Saving with the box ticked builds the dashboard again, and
+                # unticking it takes the plant off. Imported here: only this
+                # branch needs Lovelace.
+                from . import dashboard
+
+                if options == dict(entry.options):
+                    # Nothing changed, so no reload follows: built now.
+                    await dashboard.async_apply_safely(self.hass)
+                else:
+                    # Built by the set-up that follows the reload, when the
+                    # entities are what the new options make them.
+                    dashboard.async_request(self.hass, entry.entry_id)
+            return self.async_create_entry(data=options)
+        cur = {**entry.data, **entry.options}
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema({
@@ -206,5 +223,6 @@ class SolisWebcontrolOptionsFlow(OptionsFlow):
                                                         mode=NumberSelectorMode.BOX, unit_of_measurement="s")),
                 vol.Required(CONF_CID_MAP, default=cur.get(CONF_CID_MAP, DEFAULT_CID_MAP)):
                     SelectSelector(SelectSelectorConfig(options=CID_MAPS, translation_key=CONF_CID_MAP)),
+                vol.Required(CONF_DASHBOARD, default=bool(cur.get(CONF_DASHBOARD, False))): BooleanSelector(),
             }),
         )

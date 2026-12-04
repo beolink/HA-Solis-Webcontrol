@@ -54,6 +54,17 @@ choose.
 If the portal wants the account verified (a code by e-mail or SMS), log in
 once on www.soliscloud.com in a browser, then try again.
 
+## Devices
+
+The plant shows as three devices, each with what the portal knows about it:
+
+* **The inverter**: model (`S6-EH3P12K-H-EU(21A)`), model code, serial number
+  and firmware (`220016-040005 (HMI 2204, DSP 1605)`).
+* **The battery**, under the inverter: its type, maker where the portal
+  names one, and serial number.
+* **The data logger**, under the inverter: its model and serial number, and
+  whether it is connected.
+
 ## Entities
 
 Signs are EMS Steward's, the same as the Ferroamp drivers:
@@ -66,22 +77,66 @@ Signs are EMS Steward's, the same as the Ferroamp drivers:
 | `sensor.<prefix>_solar_power` | W | PV (DC input) power |
 | `sensor.<prefix>_consumption_power` | W | house load |
 | `sensor.<prefix>_backup_load_power`, `_inverter_ac_power` | W | backup port, inverter AC output |
-| `sensor.<prefix>_max_charge_power`, `_max_discharge_power` | W | the battery's current limits × its voltage |
-| `sensor.<prefix>_battery_capacity` | kWh | only when entered in the portal |
-| `sensor.<prefix>_*_today`, `_*_total` | kWh | solar, grid import, grid export, battery charge, battery discharge, consumption |
+| `sensor.<prefix>_max_charge_power`, `_max_discharge_power` | W | the lower of the BMS's and the inverter's current limit, × the battery's voltage |
+| `sensor.<prefix>_battery_capacity` | kWh | as entered in the portal |
+| `sensor.<prefix>_battery_stored_energy`, `_battery_usable_energy` | kWh | SoC × capacity; the part above the over-discharge SoC |
+| `sensor.<prefix>_grid_power_l1` … `_l3`, `_grid_current_l1` … `_l3`, `_grid_voltage_l1` … `_l3` | W, A, V | the grid meter per phase, **+ import** |
+| `sensor.<prefix>_grid_frequency`, `_grid_power_factor` | Hz | |
+| `sensor.<prefix>_pv1_power`, `_pv1_voltage`, `_pv1_current`, … | W, V, A | each PV input the inverter has |
+| `sensor.<prefix>_*_today`, `_*_month`, `_*_year`, `_*_total` | kWh | solar, grid import, grid export, battery charge, battery discharge, consumption |
 | `sensor.<prefix>_battery_state` | | charging, discharging, standby, offline |
-| `sensor.<prefix>_storage_mode`, `_overdischarge_soc`, `_battery_voltage`, `_battery_current`, `_battery_soh`, `_inverter_temperature`, `_last_update` | | diagnostics |
-| `binary_sensor.<prefix>_online` | | the portal says online and the sample is fresh |
+| `sensor.<prefix>_strategy` | | Solis's own scheduling strategy (*Solis AI* …) |
+| `binary_sensor.<prefix>_dispatch` | | on while SolisCloud Dispatch runs the battery |
+| `binary_sensor.<prefix>_online`, `_logger_online`, `_battery_alarm` | | the portal says online and the sample is fresh; the logger's link; a battery alarm code |
+| `sensor.<prefix>_inverter_status`, `_storage_mode`, `_overdischarge_soc`, `_force_charge_soc`, `_offgrid_soc`, `_battery_voltage`, `_battery_current`, `_battery_soh`, `_bms_*`, `_inverter_temperature`, `_rated_power`, `_pv_capacity`, `_export_limit`, `_power_limit`, `_commissioned`, `_warranty_until`, `_last_update` | | diagnostics |
+
+Off by default (enable them under the device): the inverter's own AC
+voltage and current per phase, the backup port's voltages, its frequency,
+reactive and apparent power, the DC bus voltage and the grid's reactive
+power.
 
 The power and SoC sensors go *unavailable* when the portal's latest sample is
 more than 20 minutes old, so EMS sees a dead link as stale, not as a house
 standing still.
 
 How the signs are derived: the portal's `psum` is + export, − import (seen
-live: −5.2 kW while the house drew 5.1 kW at night), so it is turned. The
-battery's size comes from `batteryPower` and its direction from
-`batteryDirection` (1 charging, 2 discharging, 3 standby, 4 offline). Both are
-covered by the tests (`tests/test_parse.py`).
+live: −5.2 kW while the house drew 5.1 kW at night), so it is turned; the
+meter's phases (`gridDetailVo.gridPowerA` …) carry the same sign and are
+turned too. The battery's size comes from `batteryPower` and its direction
+from `batteryDirection` (1 charging, 2 discharging, 3 standby, 4 offline).
+All are covered by the tests (`tests/test_parse.py`, `tests/test_parse_full.py`).
+
+## Dashboard
+
+Tick *Dashboard* under the integration's Configure and save: a dashboard
+named **Solis** appears in the sidebar, with six tabs:
+
+* **Overview**: the house in cross-section, live (below), the figures right
+  now and today's, and the last day's power and SoC.
+* **Energy**: today, this month, this year and in total, and 30 days of
+  daily bars.
+* **Grid**: power, current and voltage per phase.
+* **Solar**: each PV string's power, voltage and current.
+* **Battery**: level, energy, health, limits and settings.
+* **System**: model, serial numbers and firmware of the inverter, the
+  battery and the data logger, the inverter's status, and the control.
+
+It is built again from the current entities each time the dialog is saved
+with the box ticked; what you changed by hand on its tabs is replaced then,
+tabs you added yourself are kept. Unticking it takes the plant off, and the
+dashboard goes with the last plant unless you added tabs of your own.
+
+**The house card** (`custom:solis-house-card`) is the integration's own: the
+house cut open from the side, each PV string a group of panels on the roof
+with its own conduit to the inverter, the battery cabinet with its level,
+the grid on an overhead line to the meter, and the house's loads. Energy runs
+as moving dashes, faster and brighter with the power, in the flow's
+direction; the sun and the moon follow `sun.sun`. The figures stand under the
+picture, with today's energy, Solis's strategy and a note while SolisCloud
+Dispatch runs the battery. It pauses off screen and stands still under
+*reduce motion*. The integration serves it at
+`/solis_webcontrol/solis-house-card.js` and adds it as a Lovelace resource; with
+resources kept in YAML, add that URL as a `module` resource by hand.
 
 ### Binding in EMS Steward
 

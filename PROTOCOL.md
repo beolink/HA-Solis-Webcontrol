@@ -78,6 +78,32 @@ Fields used, each with its unit in `<field>Str` ("kW", "W", "kWh" ...):
 | `homeLoad{Today,Total}Energy` | house energy | |
 | `machine`, `model`, `hmiVersionAll`, `dspmVersionAll` | model, firmware | S6-EH3P12K-H-EU, model 3319, HMI 2204 |
 
+More fields read since 0.2.0 (the full recorded answer is in
+`tests/fixtures/inverter_detail_full.json` and `station_detail_full.json`):
+
+| Field | Meaning |
+|---|---|
+| `sn`, `collectorsn`, `collectorModel`, `collectorState` | inverter serial, the logger's serial, model ("WL") and link (1 = online) |
+| `productModel`, `version`, `nationalStandardstr`, `acOutputType` | model code, firmware ("220016-040005"), grid standard ("G59/3"), 3 = three phases |
+| `dcInputtype` | the last PV input, counted from 0 (3 = PV1 to PV4) |
+| `uPv<n>`, `iPv<n>`, `pow<n>` (+ `pow<n>Str`) | each PV input's V, A, power; the portal lists 32 |
+| `gridDetailVo.gridPowerA/B/C`, `gridCurrentA…`, `gridVoltageA…`, `gridFac`, `gridPowerFactor`, `gridReactivePower` | the grid meter per phase; power − while importing, like `psum` |
+| `uAc1..3`, `iAc1..3`, `fac`, `reactivePower`, `apparentPower`, `dcBus`, `bypassAcVoltage(B/C)` | the inverter's own AC side and DC bus |
+| `e{Month,Year}`, `gridPurchased{Month,Year}Energy`, `gridSell…`, `battery{Month,Year}{Charge,Discharge}Energy`, `homeLoad{Month,Year}Energy` | energy per month and year |
+| `batteryVoltage`, `batteryChargingCurrent`, `batteryDischargeLimiting`, `batteryList[0].batteryChargingVoltage` | the BMS's voltage, current limits and charge voltage |
+| `batteryType`, `batteryNum`, `batteryJump.batterySn`, `batteryJump.belongCompany` | battery type, count, serial and maker ("OTHER" = not named) |
+| `batteryAlarm`, `batteryFailureInformation01/02` | battery alarm codes ("0" = none) |
+| `offGridDDepth`, `socChargingSet` | off-grid over-discharge SoC, force-charge SoC |
+| `faultCodeDesc`, `pLimitSet`, `pEpmSet` | status text ("Generating"), output limit %, export limit (EPM) |
+| `fisGenerateTime`, `updateShelfEndTime` | commissioned, warranty end (ms) |
+| `deviceTags[]` (`tagCode` ST001, "SolisCloud Dispatch") | the inverter takes part in Dispatch |
+
+From the station detail: `capacity` (PV kWp), `batteryCapacity` (kWh, as
+entered), `inverterPower`, `priceGroupId` ("SE3"), `apiSourceName` ("Nord
+Pool"), `money`, and `smartEnergyConfig.currStrategyName` ("Solis AI") with
+`supportStrategyNamesStr`. Its `addrDetail`, region and weather fields name
+the place and are never kept.
+
 The station detail has the same flow under `power` (PV), `psum`,
 `familyLoadPower`, `batteryPower`, `batteryPercent`, `batteryDirection`, and the
 day's energy under `dayEnergy`, `gridPurchasedDayEnergy`, `gridSellDayEnergy`,

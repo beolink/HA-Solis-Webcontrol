@@ -9,7 +9,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import SolisConfigEntry, parse
 from .coordinator import SolisCoordinator
-from .entity import SolisEntity
+from .entity import BATTERY, LOGGER, SolisEntity
 from .sensor import is_stale
 
 
@@ -17,7 +17,8 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: SolisConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     coordinator = entry.runtime_data
-    async_add_entities([OnlineSensor(coordinator), FollowingSensor(coordinator)])
+    async_add_entities([OnlineSensor(coordinator), FollowingSensor(coordinator), DispatchSensor(coordinator),
+                        LoggerOnlineSensor(coordinator), BatteryAlarmSensor(coordinator)])
 
 
 class OnlineSensor(SolisEntity, BinarySensorEntity):
@@ -62,3 +63,54 @@ class FollowingSensor(SolisEntity, BinarySensorEntity):
     def extra_state_attributes(self) -> dict:
         control = self.coordinator.control
         return {"last_nak": control.reason if control.result == "nak" else None}
+
+
+class DispatchSensor(SolisEntity, BinarySensorEntity):
+    """On while the inverter takes part in SolisCloud Dispatch: Solis's own
+    scheduling writes the battery's settings then, and fights any other
+    controller (EMS included)."""
+
+    def __init__(self, coordinator: SolisCoordinator) -> None:
+        super().__init__(coordinator, "binary_sensor", "dispatch")
+
+    @property
+    def is_on(self) -> bool | None:
+        return self.coordinator.data.telemetry.dispatch
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        t = self.coordinator.data.telemetry
+        return {"strategy": t.strategy, "available": list(t.strategies)}
+
+
+class LoggerOnlineSensor(SolisEntity, BinarySensorEntity):
+    """The data logger's own link to the portal, as the portal sees it."""
+
+    _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: SolisCoordinator) -> None:
+        super().__init__(coordinator, "binary_sensor", "logger_online", LOGGER)
+
+    @property
+    def is_on(self) -> bool | None:
+        return self.coordinator.data.telemetry.logger_online
+
+
+class BatteryAlarmSensor(SolisEntity, BinarySensorEntity):
+    """On while the battery reports an alarm or a failure code; the codes
+    are in the attributes, as the portal gives them."""
+
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: SolisCoordinator) -> None:
+        super().__init__(coordinator, "binary_sensor", "battery_alarm", BATTERY)
+
+    @property
+    def is_on(self) -> bool | None:
+        return bool(self.coordinator.data.telemetry.battery_alarm_codes)
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        return {"codes": list(self.coordinator.data.telemetry.battery_alarm_codes)}

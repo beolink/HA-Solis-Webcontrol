@@ -1,14 +1,20 @@
 {
   "domain": "solis_webcontrol",
   "name": "Solis Webcontrol",
+  "after_dependencies": [
+    "lovelace"
+  ],
   "codeowners": [
     "@beolink"
   ],
   "config_flow": true,
+  "dependencies": [
+    "http"
+  ],
   "documentation": "https://github.com/beolink/ha-solis-webcontrol",
   "integration_type": "hub",
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/beolink/ha-solis-webcontrol/issues",
   "requirements": [],
-  "version": "0.1.0"
+  "version": "0.2.0"
 }

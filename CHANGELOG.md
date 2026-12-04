@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.2.0 (unreleased)
+
+* Three devices with model, model code, serial number and firmware: the
+  inverter, the battery and the data logger.
+* Many more sensors from the same two portal answers: the grid meter per
+  phase (power, current, voltage), frequency and power factor; each PV
+  input's power, voltage and current; energy per month and per year; the
+  battery's capacity (from the plant), stored and usable energy, BMS limits
+  and settings; the inverter's status, rated power, PV capacity, export and
+  power limits, commissioning and warranty dates; Solis's strategy and
+  whether SolisCloud Dispatch runs the battery; the logger's link and a
+  battery alarm. The rarely needed ones are off by default.
+* The charge and discharge power limits now take the lower of the BMS's and
+  the inverter's current limit.
+* An optional dashboard (Configure, *Dashboard*) with six tabs, and the
+  integration's own house card: the plant in cross-section with the flows
+  live.
+* Diagnostics leave out every serial number, id, the address, the region and
+  the local weather.
+
 ## 0.1.0 (unreleased)
 
 * Read part: login like the SolisCloud web portal, plant and inverter chosen in

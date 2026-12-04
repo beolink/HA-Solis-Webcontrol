@@ -33,3 +33,14 @@ def inverter_detail() -> dict:
 @pytest.fixture
 def station_detail() -> dict:
     return load("station_detail.json")["data"]
+
+
+@pytest.fixture
+def full_inverter() -> dict:
+    """The whole inverter detail, 2026-12-04 18:54, scrubbed (about 800 fields)."""
+    return load("inverter_detail_full.json")["data"]
+
+
+@pytest.fixture
+def full_station() -> dict:
+    return load("station_detail_full.json")["data"]

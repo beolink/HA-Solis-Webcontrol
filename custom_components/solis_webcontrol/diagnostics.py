@@ -10,13 +10,22 @@ from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.core import HomeAssistant
 
 from . import SolisConfigEntry
-from .const import CONF_INVERTER_SN, CONF_PASSWORD, CONF_USERNAME
+from .const import CONF_INVERTER_ID, CONF_INVERTER_SN, CONF_PASSWORD, CONF_STATION_ID, CONF_USERNAME
 
 TO_REDACT = {
-    CONF_PASSWORD, CONF_USERNAME, CONF_INVERTER_SN, "token",
-    "sn", "collectorSn", "inverterSn", "userId", "userName", "userEmail", "email", "mobile", "installer",
-    "installerId", "installerEmail", "installerMobile", "stationName", "addr", "addrOrigin", "regionStr",
-    "cityStr", "countyStr", "longitude", "latitude", "sno", "id", "stationId", "machineSn",
+    CONF_PASSWORD, CONF_USERNAME, CONF_INVERTER_SN, CONF_INVERTER_ID, CONF_STATION_ID, "token",
+    # serial numbers and ids
+    "sn", "collectorSn", "collectorsn", "collectorId", "inverterSn", "inverterId", "batterySn", "firstOldBatterySn",
+    "machineSn", "sno", "id", "stationId", "refId", "orgCode", "installerOrgCode", "sengRemark", "remarks",
+    "serial", "battery_serial", "logger_serial",
+    # the owner and the installer
+    "userId", "userName", "userEmail", "email", "mobile", "installer", "installerId", "installerEmail",
+    "installerMobile", "stationName",
+    # where the plant is: the address, the region and the local weather
+    "addr", "addrOrigin", "addrDetail", "regionStr", "cityStr", "countyStr", "compatibleCityStr",
+    "regionShortName", "region", "city", "county", "longitude", "latitude", "weather", "sr", "ss", "tmpMax",
+    "tmpMin", "hum", "pres", "windSpd", "windDir", "condTxtD", "condTxtN", "condCodeD", "condCodeN",
+    "stationModuleList", "picUrl", "screenLogoUrl",
 }
 
 
@@ -26,7 +35,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: SolisCo
     return {
         "entry": async_redact_data(dict(entry.data), TO_REDACT),
         "options": dict(entry.options),
-        "telemetry": dataclasses.asdict(data.telemetry) if data else None,
+        "telemetry": async_redact_data(dataclasses.asdict(data.telemetry), TO_REDACT) if data else None,
         "control": coordinator.control.as_dict() if coordinator else None,
         "raw_inverter": async_redact_data(data.raw_inverter, TO_REDACT) if data else None,
         "raw_station": async_redact_data(data.raw_station, TO_REDACT) if data else None,

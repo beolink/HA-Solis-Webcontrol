@@ -42,3 +42,11 @@ CID_MAP_TOU_V2 = "tou_v2"     # six slots, one cid per value (HMI 4B00 and later
 CID_MAP_NONE = "none"         # control refused: no map confirmed for this inverter
 CID_MAPS = [CID_MAP_TOU_V2, CID_MAP_NONE]
 DEFAULT_CID_MAP = CID_MAP_NONE
+
+# The dashboard (dashboard.py): built when the option is ticked and saved.
+NAME = "Solis Webcontrol"
+CONF_DASHBOARD = "dashboard"
+DASHBOARD_PENDING = f"{DOMAIN}_dashboard_pending"
+# The house card (www/solis-house-card.js), served by the integration.
+CARD_URL = f"/{DOMAIN}/solis-house-card.js"
+CARD_FILE = "solis-house-card.js"

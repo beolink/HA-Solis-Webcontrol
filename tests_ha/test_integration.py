@@ -148,3 +148,113 @@ async def test_switch_on_without_a_map_refuses_and_sends_nothing(hass: HomeAssis
     assert portal.reads == [] and portal.writes == []
     assert hass.states.get("sensor.solis_last_command").state == "nak"
     assert hass.states.get("binary_sensor.solis_following").state == "off"
+
+
+class FullPortal(FakePortal):
+    """The whole recorded answer (about 800 fields), 2026-12-04 18:54."""
+
+    async def station_detail(self, station_id):
+        return dict(fixture("station_detail_full.json"), dataTimestamp=str(int(time.time() * 1000)))
+
+    async def inverter_detail(self, inverter_id):
+        return dict(fixture("inverter_detail_full.json"), dataTimestamp=str(int(time.time() * 1000)))
+
+
+def _full_patches():
+    return (patch("custom_components.solis_webcontrol.SolisWebClient", FullPortal),
+            patch("custom_components.solis_webcontrol.config_flow.SolisWebClient", FullPortal))
+
+
+async def test_three_devices_with_models_and_serials(hass: HomeAssistant) -> None:
+    from homeassistant.helpers import device_registry as dr
+
+    entry = _entry()
+    entry.add_to_hass(hass)
+    p1, p2 = _full_patches()
+    with p1, p2:
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    devices = {d.model: d for d in dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)}
+    inverter = devices["S6-EH3P12K-H-EU(21A)"]
+    assert inverter.serial_number == "TESTSN0000000000" and inverter.model_id == "3319"
+    assert inverter.sw_version == "220016-040005 (HMI 2204, DSP 1605)"
+    battery = devices["Lithium Battery HV"]
+    assert battery.serial_number == "TESTSN0000000000BAT01" and battery.via_device_id == inverter.id
+    logger = devices["Data logger (WL)"]
+    assert logger.serial_number == "TESTLOGGER000001" and logger.via_device_id == inverter.id
+
+
+async def test_the_new_sensors(hass: HomeAssistant) -> None:
+    entry = _entry()
+    entry.add_to_hass(hass)
+    p1, p2 = _full_patches()
+    with p1, p2:
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    state = lambda e: hass.states.get(e).state  # noqa: E731
+    assert float(state("sensor.solis_battery_capacity")) == 20
+    assert float(state("sensor.solis_battery_stored_energy")) == 4
+    assert float(state("sensor.solis_grid_power_l2")) == 1673
+    assert float(state("sensor.solis_grid_current_l1")) == 6.38
+    assert float(state("sensor.solis_pv4_voltage")) == 0
+    assert hass.states.get("sensor.solis_pv5_power") is None            # four inputs, no more
+    assert float(state("sensor.solis_rated_power")) == 12000
+    assert float(state("sensor.solis_pv_capacity")) == 10
+    assert state("sensor.solis_strategy") == "Solis AI"
+    assert state("binary_sensor.solis_dispatch") == "on"
+    assert state("binary_sensor.solis_logger_online") == "on"
+    assert state("binary_sensor.solis_battery_alarm") == "off"
+    assert state("sensor.solis_warranty_until") == "2036-11-11"
+    assert float(state("sensor.solis_grid_import_month")) == 52.6
+    # off by default: the inverter's own phases
+    assert hass.states.get("sensor.solis_inverter_voltage_l1") is None
+
+
+async def test_diagnostics_hold_no_serials_or_place(hass: HomeAssistant) -> None:
+    from custom_components.solis_webcontrol.diagnostics import async_get_config_entry_diagnostics
+
+    entry = _entry()
+    entry.add_to_hass(hass)
+    p1, p2 = _full_patches()
+    with p1, p2:
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    text = json.dumps(await async_get_config_entry_diagnostics(hass, entry), default=str)
+    for secret in ("TESTSN0000000000", "TESTLOGGER000001", "1000000000000000001", "1000000000000000002",
+                   "owner", '"pw"'):
+        assert secret not in text, secret
+
+
+async def test_the_dashboard_option_builds_and_removes_it(hass: HomeAssistant) -> None:
+    from homeassistant.setup import async_setup_component
+
+    assert await async_setup_component(hass, "http", {})
+    assert await async_setup_component(hass, "lovelace", {})
+    entry = _entry()
+    entry.add_to_hass(hass)
+    p1, p2 = _full_patches()
+    with p1, p2:
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"scan_interval": 60, "cid_map": "none", "dashboard": True})
+        await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    lovelace = hass.data["lovelace"]
+    dashboards = lovelace.dashboards if hasattr(lovelace, "dashboards") else lovelace["dashboards"]
+    config = await dashboards["solis-webcontrol"].async_load(False)
+    paths = [v["path"] for v in config["views"]]
+    assert paths == ["overview", "energy", "grid", "solar", "battery", "system"]
+    house = config["views"][0]["sections"][0]["cards"][1]
+    assert house["type"] == "custom:solis-house-card"
+    assert house["entities"]["strings"] == [f"sensor.solis_pv{n}_power" for n in (1, 2, 3, 4)]
+    resources = lovelace.resources if hasattr(lovelace, "resources") else lovelace["resources"]
+    assert any(r["url"].startswith("/solis_webcontrol/solis-house-card.js") for r in resources.async_items())
+
+    with p1, p2:
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        await hass.config_entries.options.async_configure(
+            result["flow_id"], {"scan_interval": 60, "cid_map": "none", "dashboard": False})
+        await hass.async_block_till_done()
+    assert "solis-webcontrol" not in dashboards
