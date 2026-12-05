@@ -72,10 +72,29 @@ HANDED_BACK = "control is off; the inverter runs its own mode"
 NOT_CHOSEN = ("saved in Real-time Control, but SolisCloud has not made it the plant's running strategy "
               "(chosen: {template}); nothing was started")
 SAVED_WAITING = "saved in Real-time Control; waiting for SolisCloud to choose and start it"
+TAKEN_OVER = ("SolisCloud's strategy is now {template}, not Real-time Control: something else took the "
+              "plant over (the owner in the app, Solis AI); the command is saved again at its renewal")
+STOPPED = ("Real-time Control stopped (chosen: {template}): the command ran out or was stopped in "
+           "SolisCloud; it is saved again at its renewal")
+NOT_DOING = ("Real-time Control runs, but the battery does not do it: asked to {action}, measured {measured} "
+             "for {minutes} min")
 #: How long after a save the plant is first asked, and how long it has to
 #: report Real-time Control running before the command counts as refused.
 CONFIRM_WAIT_S = 4
 SAVE_SETTLE_S = 180
+#: The watch over a confirmed command (0.5.0): the plant's strategy on every
+#: poll, and what the battery does against what it was asked. The portal's
+#: readings come every five minutes or so, so the battery must have done
+#: something else for MISMATCH_S, on readings of their own, before it counts:
+#: longer than a ramp, a reading taken just before the command took, and
+#: two readings of the portal's own period.
+MISMATCH_S = 900
+#: The battery stands still below IDLE_W either way; a standby may move up to
+#: HOLD_TOLERANCE_W (the inverter's own trim); a charge or a discharge is
+#: not expected of a battery within SOC_MARGIN of the cut-off it was given.
+IDLE_W = 100
+HOLD_TOLERANCE_W = 300
+SOC_MARGIN = 2
 
 
 class ControlRefused(Exception):
@@ -210,6 +229,42 @@ def same_command(a: Target | None, b: Target) -> bool:
     return abs(a.kw - b.kw) * 1000 < DEADBAND_W
 
 
+def _asked(target: Target) -> str:
+    if target.action == "hold":
+        return "stand by"
+    return f"{target.action} at {target.kw:g} kW" if target.kw is not None else target.action
+
+
+def battery_verdict(target: Target | None, telemetry: Any) -> str | None:
+    """Whether the battery does what ``target`` asked, from the portal's
+    reading: "ok", what it does instead ("standing still", "charging at
+    1200 W", "discharging at 800 W"), or None when it cannot be told (no
+    reading, or a charge or discharge near the cut-off it was given)."""
+    if target is None or target.action == "return":
+        return None
+    power = getattr(telemetry, "battery_power", None)     # + discharge, - charge
+    if power is None:
+        return None
+    soc = getattr(telemetry, "soc", None)
+    if power <= -IDLE_W:
+        doing = f"charging at {-power:.0f} W"
+    elif power >= IDLE_W:
+        doing = f"discharging at {power:.0f} W"
+    else:
+        doing = "standing still"
+    if target.action == "hold":
+        return "ok" if abs(power) <= HOLD_TOLERANCE_W else doing
+    if soc is None or target.soc is None:
+        return None
+    if target.action == "charge":
+        if soc >= target.soc - SOC_MARGIN:
+            return None
+        return "ok" if power <= -IDLE_W else doing
+    if soc <= target.soc + SOC_MARGIN:
+        return None
+    return "ok" if power >= IDLE_W else doing
+
+
 class Controller:
     """The switch, the setpoint and the saves that make Real-time Control say
     them. One save at a time."""
@@ -224,6 +279,7 @@ class Controller:
         self._confirmed = False                    # the plant reported the standing command running
         self._stop_until: dt.datetime | None = None  # a handed-back save that may still start
         self._rule: dict[str, Any] | None = None   # Real-time Control's rule, read once per switch-on
+        self._mismatch_since: dt.datetime | None = None  # first reading of a battery doing something else
         self.enabled = False
         self.setpoint_w = 0.0
         self.grid_limit_w: float | None = None     # kept and reported, never sent
@@ -305,7 +361,7 @@ class Controller:
             if not self._confirmed:
                 template, running = await self._plant_strategy()
                 self._judge(template, running, now)
-            elif self.result != "ack":
+            elif self.result != "ack" and self._mismatch_since is None:
                 self._set("ack", None)
             return
         self._set("pending", SAVED_WAITING)
@@ -319,6 +375,7 @@ class Controller:
         self._stop_until = None
         self._standing = target
         self._last_save = now
+        self._mismatch_since = None
         self.command = {"action": target.action, "setpoint_w": setpoint_w, "kw": target.kw, "soc": target.soc,
                         "hours": DURATION_H, "at": now.isoformat()}
         await asyncio.sleep(CONFIRM_WAIT_S)
@@ -351,9 +408,42 @@ class Controller:
                         return
                     self._stop_until = None
                     return
-            if (self.enabled and not self._confirmed and self._standing is not None
-                    and self._standing.action != "return" and self._last_save is not None):
+            if not (self.enabled and self._standing is not None and self._standing.action != "return"
+                    and self._last_save is not None):
+                return
+            if not self._confirmed:
                 self._judge(template, running, now)
+            else:
+                self._watch(telemetry, template, running)
+
+    def _watch(self, telemetry: Any, template: str | None, running: bool | None) -> None:
+        """A confirmed command, on a poll: the plant still runs Real-time
+        Control, and the battery does what it was asked. Either refused is
+        a nak with the reason (the following sensor, and EMS's Repairs
+        issue); nothing is sent from here, so an owner who chose another
+        strategy is not fought over before the command's renewal."""
+        if template != REALTIME or running is False:
+            self._confirmed = False
+            self._mismatch_since = None
+            reason = TAKEN_OVER if template and template != REALTIME else STOPPED
+            self._set("nak", reason.format(template=template or "none"))
+            return
+        verdict = battery_verdict(self._standing, telemetry)
+        measured_at = getattr(telemetry, "measured_at", None)
+        # A reading taken before the command was saved says nothing of it.
+        if verdict is None or measured_at is None or measured_at < self._last_save:
+            return
+        if verdict == "ok":
+            self._mismatch_since = None
+            if self.result != "ack":
+                self._set("ack", None)
+            return
+        if self._mismatch_since is None or measured_at < self._mismatch_since:
+            self._mismatch_since = measured_at
+        held = (measured_at - self._mismatch_since).total_seconds()
+        if held >= MISMATCH_S:
+            self._set("nak", NOT_DOING.format(action=_asked(self._standing), measured=verdict,
+                                              minutes=int(held // 60)))
 
     def _judge(self, template: str | None, running: bool | None, now: dt.datetime) -> None:
         if template == REALTIME and running:
@@ -361,7 +451,8 @@ class Controller:
             self._set("ack", None)
         elif self._last_save is not None and now - self._last_save < dt.timedelta(seconds=SAVE_SETTLE_S):
             self._set("pending", SAVED_WAITING)
-        else:
+        elif self.result != "nak":
+            # A nak that says more (taken over, stopped) keeps its reason.
             self._set("nak", NOT_CHOSEN.format(template=template or "none"))
 
     async def _hand_back(self, now: dt.datetime) -> None:

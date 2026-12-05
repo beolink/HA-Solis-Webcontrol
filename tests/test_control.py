@@ -273,3 +273,91 @@ async def test_choosing_solis_ai_again_saves_its_rule_as_it_stands() -> None:
     assert client.calls[-1][0] == "save"
     assert body["strategyTemplateCode"] == "ST001" and body["strategyCode"] == "S001" and body["x"] == 1
     assert body["touscdSwitch"] == 1 and body["touscdVersion"] == 3
+
+
+# --- the watch over a confirmed command (0.5.0) ------------------------------
+
+def running(**kw):
+    """A poll of a plant running Real-time Control."""
+    return telemetry(strategy_template="ST004", strategy_running=True, **kw)
+
+
+def at(minutes: float) -> dt.datetime:
+    return NOW + dt.timedelta(minutes=minutes)
+
+
+async def _charging() -> tuple[ctl.Controller, FakeClient]:
+    c, client = controller()
+    await c.write(3000, telemetry=telemetry(), now=NOW)
+    assert c.result == "ack" and c._standing.action == "charge"
+    return c, client
+
+
+async def test_solis_ai_taking_the_plant_over_is_a_nak_that_says_so_and_sends_nothing() -> None:
+    """The owner (or Solis AI's own rule) chose Solis AI after the command
+    took: the following sensor says so on the next poll, and the plant is
+    not fought over before the command's renewal."""
+    c, client = await _charging()
+    await c.settle(telemetry(strategy_template="ST001", strategy_running=True), at(5))
+    assert c.result == "nak" and "ST001" in c.reason and "took the plant over" in c.reason
+    # EMS writing the same setpoint again neither saves nor clears the reason
+    await c.write(3000, telemetry=telemetry(strategy_template="ST001"), now=at(6))
+    await c.settle(telemetry(strategy_template="ST001", strategy_running=True), at(10))
+    assert c.result == "nak" and "took the plant over" in c.reason
+    assert [x[0] for x in client.sent()] == ["save"]
+    # Real-time Control back (the renewal, or the owner): ack again
+    await c.settle(running(), at(12))
+    assert c.result == "ack"
+
+
+async def test_real_time_control_stopped_is_a_nak() -> None:
+    c, _ = await _charging()
+    await c.settle(telemetry(strategy_template="", strategy_running=False), at(61))
+    assert c.result == "nak" and c.reason.startswith("Real-time Control stopped")
+
+
+async def test_a_battery_standing_still_while_asked_to_charge_is_a_nak_after_fifteen_minutes() -> None:
+    """The plant runs Real-time Control but the battery stands by: the
+    readings must say so for MISMATCH_S before it is a nak, a reading
+    from before the save counts for nothing, and a battery that does it
+    again is acked."""
+    c, _ = await _charging()
+    idle = dict(battery_power=0.0, soc=50.0)
+    await c.settle(running(measured_at=at(-3), **idle), at(1))          # before the save
+    assert c.result == "ack" and c._mismatch_since is None
+    for minute in (2, 7, 12):
+        await c.settle(running(measured_at=at(minute), **idle), at(minute + 1))
+        assert c.result == "ack"
+    await c.settle(running(measured_at=at(17), **idle), at(18))
+    assert c.result == "nak"
+    assert c.reason == ("Real-time Control runs, but the battery does not do it: asked to charge at "
+                        "3 kW, measured standing still for 15 min")
+    await c.settle(running(measured_at=at(22), battery_power=-2900.0, soc=52.0), at(23))
+    assert c.result == "ack" and c.reason is None
+
+
+async def test_what_each_command_expects_of_the_battery() -> None:
+    charge = ctl.Target("charge", 3.0, 100, 3000)
+    discharge = ctl.Target("discharge", 2.0, 20, -2000)
+    hold = ctl.Target("hold", None, None, 100)
+    reading = lambda p, soc=50.0: SimpleNamespace(battery_power=p, soc=soc)  # noqa: E731
+    assert ctl.battery_verdict(charge, reading(-2900)) == "ok"
+    assert ctl.battery_verdict(charge, reading(800)) == "discharging at 800 W"
+    assert ctl.battery_verdict(charge, reading(0, soc=99)) is None          # full: cannot tell
+    assert ctl.battery_verdict(discharge, reading(1900)) == "ok"
+    assert ctl.battery_verdict(discharge, reading(-1200)) == "charging at 1200 W"
+    assert ctl.battery_verdict(discharge, reading(0, soc=21)) is None       # at its floor
+    assert ctl.battery_verdict(hold, reading(150)) == "ok"
+    assert ctl.battery_verdict(hold, reading(-2500)) == "charging at 2500 W"
+    assert ctl.battery_verdict(hold, reading(None)) is None
+    assert ctl.battery_verdict(None, reading(0)) is None
+
+
+async def test_a_new_command_starts_the_watch_afresh() -> None:
+    c, _ = await _charging()
+    idle = dict(battery_power=0.0, soc=50.0)
+    for minute in (2, 7, 12, 17):
+        await c.settle(running(measured_at=at(minute), **idle), at(minute + 1))
+    assert c.result == "nak"
+    await c.write(-2000, telemetry=telemetry(), now=at(20))
+    assert c.result == "ack" and c._mismatch_since is None

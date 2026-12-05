@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.5.0 (2026-12-05)
+
+* The control keeps watching a command after it took. On every poll it
+  checks that the plant still runs Real-time Control: if Solis AI or
+  another strategy has taken over, or Real-time Control stopped, the
+  *following* sensor turns off with the reason (EMS shows it as a Repairs
+  issue). Nothing is sent from the watch, so a strategy the owner chose
+  is not fought over before the command's renewal.
+* It also checks that the battery does what it was asked: charging,
+  discharging or standing by, from the portal's own readings. A battery
+  that does something else for a quarter of an hour, on readings taken
+  after the save, is a refusal that says what it measured ("asked to
+  charge at 3 kW, measured standing still"). Near the cut-off it was
+  given, a charge or a discharge is not judged.
+
 ## 0.4.2 (unreleased)
 
 * A save chooses and starts Real-time Control by itself, as the portal's own

@@ -293,9 +293,14 @@ EXPLAIN: dict[str, Text] = {
         "What became of the last command the control sent: pending, acknowledged or refused. Idle when "
         "nothing has been sent."),
     "following": Text(
-        "Om växelriktaren gör det styrningen senast bad om. Okänd när styrningen inte har skickat något.",
-        "Whether the inverter does what the control last asked for. Unknown while the control has sent "
-        "nothing."),
+        "Om växelriktaren gör det styrningen senast bad om. Den kontrolleras vid varje avläsning: av om "
+        "något annat har tagit över anläggningen (Solis AI eller en annan strategi i appen), och av om "
+        "batteriet faktiskt laddar, laddar ur eller står still som det ombads, i en kvart innan det räknas. "
+        "Okänd när styrningen inte har skickat något.",
+        "Whether the inverter does what the control last asked for. It is checked at every reading: "
+        "whether something else has taken the plant over (Solis AI or another strategy in the app), and "
+        "whether the battery really charges, discharges or stands by as asked, for a quarter of an hour "
+        "before it counts. Unknown while the control has sent nothing."),
 }
 
 # The energy figures: what flows, and over which period.
