@@ -3,14 +3,14 @@
     "step": {
       "user": {
         "title": "SolisCloud login (web portal)",
-        "description": "Temporary bridge: logs in to www.soliscloud.com like the web page does, with the plant owner's login, until Solis grants official API access. The password is stored in Home Assistant so the integration can log in again. {portal_message}",
+        "description": "Temporary bridge: logs in to SolisCloud like the web page does, with the plant owner's login, until Solis grants official API access. The password is stored in Home Assistant so the integration can log in again. {portal_message}",
         "data": {
           "username": "User name or e-mail",
           "password": "Password",
           "prefix": "Entity prefix"
         },
         "data_description": {
-          "prefix": "Entities are named sensor.<prefix>_soc and so on; EMS Steward finds them by this prefix."
+          "prefix": "Entities are named sensor.PREFIX_soc and so on; EMS Steward finds them by this prefix."
         }
       },
       "station": {
@@ -36,7 +36,7 @@
     },
     "error": {
       "invalid_auth": "The portal refused the user name or password.",
-      "account_verification": "The portal wants the account verified (code by e-mail or SMS). Log in once on www.soliscloud.com, then try again.",
+      "account_verification": "The portal wants the account verified (code by e-mail or SMS). Log in once on the SolisCloud website, then try again.",
       "cannot_connect": "Could not reach the SolisCloud portal.",
       "no_stations": "The account has no plants."
     },

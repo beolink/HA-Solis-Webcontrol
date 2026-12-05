@@ -3,14 +3,14 @@
     "step": {
       "user": {
         "title": "Inloggning till SolisCloud (webbportalen)",
-        "description": "Tillfällig brygga: loggar in på www.soliscloud.com som webbsidan gör, med anläggningsägarens inloggning, tills Solis ger tillgång till det officiella API:t. Lösenordet sparas i Home Assistant så att integrationen kan logga in igen. {portal_message}",
+        "description": "Tillfällig brygga: loggar in på SolisClouds webbplats som webbsidan gör, med anläggningsägarens inloggning, tills Solis ger tillgång till det officiella API:t. Lösenordet sparas i Home Assistant så att integrationen kan logga in igen. {portal_message}",
         "data": {
           "username": "Användarnamn eller e-post",
           "password": "Lösenord",
           "prefix": "Prefix för entiteter"
         },
         "data_description": {
-          "prefix": "Entiteterna heter sensor.<prefix>_soc och så vidare; EMS Steward hittar dem på prefixet."
+          "prefix": "Entiteterna heter sensor.PREFIX_soc och så vidare; EMS Steward hittar dem på prefixet."
         }
       },
       "station": {
@@ -36,7 +36,7 @@
     },
     "error": {
       "invalid_auth": "Portalen nekade användarnamnet eller lösenordet.",
-      "account_verification": "Portalen vill att kontot verifieras (kod via e-post eller sms). Logga in en gång på www.soliscloud.com och försök sedan igen.",
+      "account_verification": "Portalen vill att kontot verifieras (kod via e-post eller sms). Logga in en gång på SolisClouds webbplats och försök sedan igen.",
       "cannot_connect": "Kunde inte nå SolisCloud-portalen.",
       "no_stations": "Kontot har inga anläggningar."
     },
