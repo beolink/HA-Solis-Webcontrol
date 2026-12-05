@@ -182,6 +182,20 @@ itself, a little later than the answer. The integration's first save
 that moment the plant's strategy was still the default ST001, so Solis AI
 was started and the real-time rule was left disabled.
 
+**When the hour runs out (read 2026-12-05 00:59 to 01:07):** the portal
+stops the plant's EMS by itself at `endTime`: `strategyStatus` 0,
+`currStrategyCode` and `currStrategyTemplateCode` "" (no strategy chosen,
+not even the default), `currStrategyRemainSeconds` 0, while the station's
+`touscdStrategyTemplate` stays ST004 and the rule keeps `status` 1 with its
+old start and end. Nothing else is started; the inverter is left on its own
+storage mode (1, self-use without grid charging). The battery was at its
+20 % floor throughout, so whether it still stood by or went back to
+self-use could not be seen in its power.
+
+The storage mode is Solis AI's to change: it read 21 (bits 0, 2, 4) while
+Solis AI ran and 1 from 21:10, two minutes after Solis AI was stopped
+(2026-12-04); Real-time Control left it at 1.
+
 Real-time Control (ST004, the page's `fastControl` form): `actions` A001
 Charge, A002 Discharge, A003 Standby (`deviceActionVos` / `realTimeActions`);
 `kiloPower` 0.1 to 12 kW where `cdcParamType` is "power" (`current` in A
