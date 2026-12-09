@@ -20,6 +20,7 @@ NOW = dt.datetime(2026, 12, 5, 10, 3, 27)
 @pytest.fixture(autouse=True)
 def _no_wait(monkeypatch):
     monkeypatch.setattr(ctl, "CONFIRM_WAIT_S", 0)
+    monkeypatch.setattr(ctl, "RESTART_WAIT_S", 0)
 RULE = json.loads((pathlib.Path(__file__).parent / "fixtures" / "strategy_rule_realtime.json").read_text())["data"]
 LIMITS = RULE["stationBatterySystemValidation"]
 
@@ -205,6 +206,64 @@ async def test_a_new_action_is_saved_and_a_standing_one_renewed() -> None:
     await c.write(100, telemetry=telemetry(), now=later)
     assert [x[1]["actions"] for x in client.calls if x[0] == "save"] == ["A002", "A003", "A003"]
     assert not c.renewal_due(later)
+
+
+async def test_the_same_action_again_is_stopped_before_it_is_saved() -> None:
+    """A save over a running command is held back by SolisCloud (live,
+    2026-12-09): a renewal and a new power of the same action stop first."""
+    c, client = controller()
+    await c.write(3000, telemetry=telemetry(), now=NOW)
+    await c.write(3500, telemetry=telemetry(), now=NOW + dt.timedelta(seconds=60))
+    assert [x[0] if x[0] == "save" else x for x in client.sent()] == ["save", ("running", False), "save"]
+    later = NOW + dt.timedelta(seconds=60 + RENEW_S)
+    await c.write(3500, telemetry=telemetry(), now=later)
+    assert [x[0] if x[0] == "save" else x for x in client.sent()][-2:] == [("running", False), "save"]
+    assert c.result == "ack"
+
+
+async def test_a_different_action_replaces_the_running_one_without_a_stop() -> None:
+    c, client = controller()
+    await c.write(-2000, telemetry=telemetry(), now=NOW)
+    await c.write(100, telemetry=telemetry(), now=NOW + dt.timedelta(seconds=10))
+    assert ("running", False) not in client.sent()
+
+
+async def test_a_renewal_never_stops_the_owners_own_strategy() -> None:
+    c, client = controller()
+    await c.write(3000, telemetry=telemetry(), now=NOW)
+    client.chosen = "ST001"                       # the owner chose Solis AI meanwhile
+    await c.write(3000, telemetry=telemetry(), now=NOW + dt.timedelta(seconds=10 + RENEW_S))
+    assert ("running", False) not in client.sent()
+
+
+def _reading(at, power, soc=50.0):
+    return telemetry(measured_at=at, battery_power=power, soc=soc)
+
+
+async def test_a_held_back_save_that_runs_after_the_hand_back_is_reported() -> None:
+    c, client = controller()
+    await c.write(1000, telemetry=telemetry(), now=NOW)
+    await c.write(0, telemetry=telemetry(), now=NOW + dt.timedelta(minutes=30))
+    sent = list(client.sent())
+    # self-use right after: nothing to say
+    await c.settle(_reading(NOW + dt.timedelta(minutes=33), 1800.0), NOW + dt.timedelta(minutes=34))
+    assert c.result == "ack" and not (c.reason or "").startswith("handed back")
+    # charging at the last command's power again: reported, nothing sent
+    await c.settle(_reading(NOW + dt.timedelta(minutes=38), -950.0), NOW + dt.timedelta(minutes=39))
+    assert c.result == "nak" and c.reason.startswith("handed back, but the battery still does")
+    assert client.sent() == sent
+    # past the rule's hour it is forgotten
+    await c.settle(_reading(NOW + dt.timedelta(minutes=61), 1800.0), NOW + dt.timedelta(minutes=61))
+    assert c._handed_back is None and not (c.reason or "").startswith("handed back")
+
+
+async def test_after_switching_off_a_held_back_save_is_reported_as_idle() -> None:
+    c, client = controller()
+    await c.write(-1000, telemetry=telemetry(), now=NOW)
+    c.enabled = False
+    await c.release(telemetry=telemetry(), now=NOW + dt.timedelta(minutes=5))
+    await c.settle(_reading(NOW + dt.timedelta(minutes=12), 980.0), NOW + dt.timedelta(minutes=13))
+    assert c.result == "idle" and c.reason.startswith("handed back, but")
 
 
 async def test_zero_hands_back_only_what_was_saved() -> None:

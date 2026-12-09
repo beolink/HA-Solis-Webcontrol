@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "SolisCloud login (web portal)",
-        "description": "Temporary bridge: logs in to SolisCloud like the web page does, with the plant owner's login, until Solis grants official API access. The password is stored in Home Assistant so the integration can log in again. Before you turn on battery control, check these on the inverter in SolisCloud: grid charging allowed in its storage mode (without it a charge from the grid stands still), the battery reserve and over-discharge SoC (the battery does not discharge below them), that the plant takes part in no virtual power plant (then the portal steers it and refuses Real-time Control), and that Solis AI or another scheduled strategy does not take the battery back. The README lists them. {portal_message}",
+        "description": "Temporary bridge: logs in to SolisCloud like the web page does, with the plant owner's login, until Solis grants official API access. The password is stored in Home Assistant so the integration can log in again. Before you turn on battery control, check these on the inverter in SolisCloud: grid charging allowed in its storage mode (a charge from the grid once stood still while it was off, and SolisCloud was seen turning it off when Real-time Control ended), the battery reserve and over-discharge SoC (the battery does not discharge below them), that the plant takes part in no virtual power plant (then the portal steers it and refuses Real-time Control), and that Solis AI or another scheduled strategy does not take the battery back. The README lists them. {portal_message}",
         "data": {
           "username": "User name or e-mail",
           "password": "Password",

@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- Battery control: the same action again over a running command (the
+  40-minute renewal, a new power) is stopped first and saved after 20 s.
+  SolisCloud held back a plain re-save: the renewal did nothing, the
+  command ran out at its first hour, and the held save ran after the hand
+  back, with control off (seen live on 2026-12-09).
+- After a hand back, a held-back command that runs after all is reported
+  on *last command* until its hour ends.
+- The chosen strategy is read from the strategy list where the station
+  detail no longer names one (from 2026-12-09); the reserved SoC's switch
+  goes with the reserved SoC.
+- The setup guide asks the owner to check the inverter's own settings
+  before battery control.
+
 ## 0.5.2 (2026-12-09)
 
 * The repository's validation runs every HACS check; the integration itself

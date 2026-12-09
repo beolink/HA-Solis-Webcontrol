@@ -221,7 +221,14 @@ if it starts after all.
 
 Each command stands one hour. It is saved again when the action changes,
 when the power moves by 200 W or more, and after 40 minutes, so it does not
-run out while EMS still wants it. When the renewals stop (Home Assistant
+run out while EMS still wants it. SolisCloud holds back a save over a
+command that still runs (the inverter finishes the running one, and gets
+the held one only when the strategy is touched again), so the same action
+again, a renewal or a new power, is stopped first and saved 20 seconds
+later; a different action replaces the running one directly. After a hand
+back the battery is watched to the last rule's end: doing the last command
+again at its power is reported on *last command* (a save delivered late;
+nothing is sent for it, it runs out at its hour's end). When the renewals stop (Home Assistant
 down, the link gone), the hour runs out by itself. The owner's export and
 import limits in the rule are sent back as they are. The rule is read from the
 portal once each time the switch goes on, and the driver refuses (nothing
@@ -235,8 +242,11 @@ what it may do. Check these before you turn the switch on (all seen on the
 first plant, December 2026):
 
 * **Grid charging allowed** in the inverter's storage mode (Self-Use with
-  grid charging). Without it a charge sent at night is taken, *ack*, but
-  the battery stands still: nothing to charge from.
+  grid charging). A charge sent at night once stood still while it was
+  off, and charged at once after it was turned on; a later charge ran with
+  it off, though, and SolisCloud was seen turning it off when a Real-time
+  Control command ended. Whether it is needed is open; check it if a charge
+  stands still.
 * **Battery reserve and over-discharge SoC.** The battery does not
   discharge below them; a discharge asked below a reserve stands still.
   The driver sends the reserve's switch as the battery settings have it.

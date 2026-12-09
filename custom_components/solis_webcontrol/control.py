@@ -68,6 +68,8 @@ POWER_UNIT_KW = 2               # the window's own value for kW
 FULL_SOC = 100
 
 CONTROL_OFF = "control is off"
+HELD_BACK = ("handed back, but the battery still does the last command ({action}) at {measured}: SolisCloud may "
+             "have delivered a save it held back; it runs out by {end} at the latest")
 HANDED_BACK = "control is off; the inverter runs its own mode"
 NOT_CHOSEN = ("saved in Real-time Control, but SolisCloud has not made it the plant's running strategy "
               "(chosen: {template}); nothing was started")
@@ -81,6 +83,19 @@ NOT_DOING = ("Real-time Control runs, but the battery does not do it: asked to {
 #: How long after a save the plant is first asked, and how long it has to
 #: report Real-time Control running before the command counts as refused.
 CONFIRM_WAIT_S = 4
+#: A save over a command that still runs is held back by SolisCloud: the
+#: inverter goes on with the running one to its own end, and gets the held
+#: one only when the strategy is touched again (seen 2026-12-09: a renewal
+#: at 18.01 did nothing, the first command ended at 18.20, and the renewal
+#: ran from 18.40 after the hand-back at 18.33). So the same action again
+#: (a renewal, a new power) is stopped first and saved after a pause; a
+#: different action replaces the running one (Standby over a discharge,
+#: 14.52 the same day).
+RESTART_WAIT_S = 20
+#: After a hand-back the battery is watched until the last rule's end for a
+#: held-back save that runs after all, from this long after the hand-back.
+HELD_SETTLE_S = 300
+HELD_TOLERANCE = 0.25
 SAVE_SETTLE_S = 180
 #: The watch over a confirmed command (0.5.0): the plant's strategy on every
 #: poll, and what the battery does against what it was asked. The portal's
@@ -304,6 +319,7 @@ class Controller:
         self._stop_until: dt.datetime | None = None  # a handed-back save that may still start
         self._rule: dict[str, Any] | None = None   # Real-time Control's rule, read once per switch-on
         self._mismatch_since: dt.datetime | None = None  # first reading of a battery doing something else
+        self._handed_back: tuple[Target, dt.datetime, dt.datetime] | None = None  # last command, when, its end
         self.enabled = False
         self.setpoint_w = 0.0
         self.grid_limit_w: float | None = None     # kept and reported, never sent
@@ -346,6 +362,7 @@ class Controller:
         would stop the owner's own strategy, Solis AI among them)."""
         async with self._lock:
             self._rule = None
+            self._remember_hand_back(now)
             standing, self._standing = self._may_stand, None
             self._may_stand = False
             if not standing:
@@ -410,7 +427,17 @@ class Controller:
                 self._set("ack", None)
             return
         self._set("pending", SAVED_WAITING)
+        if self._may_stand and self._standing is not None and self._standing.action == target.action:
+            # The same action again over a command that may still run: a
+            # save now would be held back (see RESTART_WAIT_S). Stopped only
+            # while Real-time Control is the plant's strategy, so an owner's
+            # own strategy is never stopped from here.
+            template, running = await self._plant_strategy(now)
+            if template == REALTIME and running is not False:
+                await self._client.set_strategy_running(self._station_id, False)
+                await asyncio.sleep(RESTART_WAIT_S)
         await self._client.save_rule(self._station_id, rule_body(rule, target, touscd_version=version))
+        self._handed_back = None
         # A save chooses Real-time Control and starts it by itself, a few
         # seconds after the answer. Nothing is started here: a start sent
         # before the portal has switched starts the default strategy (Solis
@@ -464,6 +491,7 @@ class Controller:
                     return
             if not (self.enabled and self._standing is not None and self._standing.action != "return"
                     and self._last_save is not None):
+                self._check_held_back(telemetry, now)
                 return
             if not self._confirmed:
                 self._judge(template, running, now)
@@ -516,6 +544,7 @@ class Controller:
             self._set("ack", None, {"action": "return", "setpoint_w": 0.0, "sent": False})
             return
         template, running = await self._plant_strategy(now)
+        self._remember_hand_back(now)
         self._may_stand = False
         self._standing = None
         if template != REALTIME or running is False:
@@ -525,6 +554,39 @@ class Controller:
         self._set("pending", None)
         await self._client.set_strategy_running(self._station_id, False)
         self._set("ack", None, {"action": "return", "setpoint_w": 0.0, "sent": True, "at": now.isoformat()})
+
+    def _remember_hand_back(self, now: dt.datetime) -> None:
+        """The last charge or discharge, kept to the end of its rule's hour
+        so a held-back save that runs after the hand-back is reported."""
+        last = self._standing
+        if last is None or last.action not in ("charge", "discharge") or self._last_save is None:
+            return
+        self._handed_back = (last, now, self._last_save + dt.timedelta(hours=DURATION_H))
+
+    def _check_held_back(self, telemetry: Any, now: dt.datetime) -> None:
+        """After a hand-back: the battery doing the last command again, at
+        its power, is a save SolisCloud held back and delivered late. Nothing
+        is sent for it (another stop is what delivered it); it is reported,
+        and runs out at its hour's end."""
+        if self._handed_back is None:
+            return
+        last, at, end = self._handed_back
+        if now >= end:
+            self._handed_back = None
+            if (self.reason or "").startswith("handed back, but"):
+                self._set("idle" if not self.enabled else "ack", None if self.enabled else CONTROL_OFF)
+            return
+        measured_at = getattr(telemetry, "measured_at", None)
+        power = getattr(telemetry, "battery_power", None)     # + discharge, - charge
+        if measured_at is None or power is None or last.kw is None:
+            return
+        if measured_at < at + dt.timedelta(seconds=HELD_SETTLE_S):
+            return
+        asked = last.kw * 1000 * (-1 if last.action == "charge" else 1)
+        if abs(power - asked) <= HELD_TOLERANCE * abs(asked):
+            doing = f"{'charging' if power < 0 else 'discharging'} at {abs(power):.0f} W"
+            self._set("nak" if self.enabled else "idle",
+                      HELD_BACK.format(action=_asked(last), measured=doing, end=end.strftime("%H:%M")))
 
     async def _realtime_rule(self, version: Any) -> dict[str, Any]:
         """Real-time Control's rule, read from the portal once per switch-on:
