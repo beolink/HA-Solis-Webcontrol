@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.2 (2026-12-09)
+
+* The repository's validation runs every HACS check; the integration itself
+  is unchanged from 0.5.1.
+
 ## 0.5.1 (2026-12-09)
 
 * The dashboard is on by default. A plant set up from now on gets it at once,
