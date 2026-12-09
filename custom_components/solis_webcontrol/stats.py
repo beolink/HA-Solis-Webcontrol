@@ -18,10 +18,11 @@ Assistant's own names for it, because an entry waiting to be set up again is
 exactly when an integration is not well, and Home Assistant logs that under its
 own logger, where the counter never sees it. Never the reason, which is text.
 
-Reporting is off by default: nothing is sent until the owner ticks it in the
-integration's options. Switching it off again stops the reports and marks the
-installation as having stopped; what was already sent stays, anonymous and per
-day, and is erased on request.
+Reporting is off by default: the last step of setting up the integration
+asks, with the box unticked, and nothing is sent until the owner ticks it there
+or later in the integration's options. Switching it off again stops the reports
+and marks the installation as having stopped; what was already sent stays,
+anonymous and per day, and is erased on request.
 
 The reporter is armed once per config entry and kept in ``hass.data``, so it
 outlives a set-up that does not finish. An integration whose device is
@@ -434,8 +435,9 @@ class StatsReporter:
             _LOGGER.debug("Could not send statistics", exc_info=True)
 
     async def async_forget(self) -> None:
-        """Ask the server to erase everything about this installation. Called
-        when the user switches reporting off."""
+        """Tell the server this installation has stopped reporting. Called
+        when the user switches reporting off. The server marks it as opted out
+        and keeps what was already sent, anonymous and per day."""
         try:
             install_id = await self._async_install_id()
             session = async_get_clientsession(self.hass)
