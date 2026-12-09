@@ -19,12 +19,20 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
+from homeassistant.loader import async_get_integration
 from homeassistant.util import dt as dt_util
 
 from .client import SolisWebClient
-from .const import CONF_DASHBOARD, CONF_PASSWORD, CONF_USERNAME, DASHBOARD_PENDING
+from .const import (
+    CONF_DASHBOARD,
+    CONF_PASSWORD,
+    CONF_USERNAME,
+    DASHBOARD_PENDING,
+    DOMAIN,
+)
 from .coordinator import SolisCoordinator
 from .entity import register_inverter
+from .stats import async_setup_stats, async_stop_stats
 
 PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.SWITCH, Platform.NUMBER]
 
@@ -41,6 +49,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: SolisConfigEntry) -> boo
     # Assistant's shared session.
     client = SolisWebClient(async_create_clientsession(hass), entry.data[CONF_USERNAME],
                             entry.data[CONF_PASSWORD], utc_offset_h=utc_offset_h())
+    if CONF_DASHBOARD not in entry.options:
+        # The dashboard is on until a person unticks it (Configure): a plant
+        # that never had the choice saved gets it ticked, and built below.
+        # Before the update listener is added, so this does not reload.
+        hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_DASHBOARD: True})
+        hass.data.setdefault(DASHBOARD_PENDING, set()).add(entry.entry_id)
+    # Anonymous daily report, off until the owner ticks it (Configure). Armed
+    # before the first call that can raise, so a plant whose portal is away
+    # still reports; stopped from async_unload_entry. What goes in it:
+    # stats.py, and the privacy page the option's text links to.
+    integration = await async_get_integration(hass, DOMAIN)
+    await async_setup_stats(hass, entry, DOMAIN, str(integration.version))
     coordinator = SolisCoordinator(hass, entry, client)
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
@@ -66,6 +86,7 @@ async def _options_changed(hass: HomeAssistant, entry: SolisConfigEntry) -> None
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: SolisConfigEntry) -> bool:
+    await async_stop_stats(hass, entry, DOMAIN)
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 

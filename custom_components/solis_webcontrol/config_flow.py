@@ -36,6 +36,7 @@ from .const import (
     CONF_PASSWORD,
     CONF_PREFIX,
     CONF_SCAN_INTERVAL,
+    CONF_SEND_STATISTICS,
     CONF_STATION_ID,
     CONF_USERNAME,
     DEFAULT_PREFIX,
@@ -192,11 +193,24 @@ class SolisWebcontrolConfigFlow(ConfigFlow, domain=DOMAIN):
         return SolisWebcontrolOptionsFlow()
 
 
+# Addresses go in as placeholders: hassfest wants none in the strings.
+STATS_PLACEHOLDERS = {
+    "endpoint": "stats.rnet.se",
+    "privacy_url": "https://stats.rnet.se/integritet",
+}
+
+
 class SolisWebcontrolOptionsFlow(OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         entry = self.config_entry
         if user_input is not None:
             options = {**entry.options, **user_input}
+            if entry.options.get(CONF_SEND_STATISTICS) and not options.get(CONF_SEND_STATISTICS):
+                # Switched off: the server marks the installation as stopped.
+                # Imported here: stats.py pulls in more of Home Assistant.
+                from .stats import async_forget_install
+
+                await async_forget_install(self.hass, entry, DOMAIN)
             if options.get(CONF_DASHBOARD) or entry.options.get(CONF_DASHBOARD):
                 # Saving with the box ticked builds the dashboard again, and
                 # unticking it takes the plant off. Imported here: only this
@@ -218,6 +232,9 @@ class SolisWebcontrolOptionsFlow(OptionsFlow):
                 vol.Required(CONF_SCAN_INTERVAL, default=int(cur.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL_S))):
                     NumberSelector(NumberSelectorConfig(min=MIN_SCAN_INTERVAL_S, max=900, step=10,
                                                         mode=NumberSelectorMode.BOX, unit_of_measurement="s")),
-                vol.Required(CONF_DASHBOARD, default=bool(cur.get(CONF_DASHBOARD, False))): BooleanSelector(),
+                vol.Required(CONF_DASHBOARD, default=bool(cur.get(CONF_DASHBOARD, True))): BooleanSelector(),
+                vol.Required(CONF_SEND_STATISTICS,
+                             default=bool(entry.options.get(CONF_SEND_STATISTICS, False))): BooleanSelector(),
             }),
+            description_placeholders=STATS_PLACEHOLDERS,
         )

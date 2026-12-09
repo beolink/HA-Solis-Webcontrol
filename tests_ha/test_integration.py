@@ -288,6 +288,53 @@ async def test_the_dashboard_option_builds_and_removes_it(hass: HomeAssistant) -
     assert "solis-webcontrol" not in dashboards
 
 
+async def test_the_dashboard_is_on_by_default_and_stays_off_once_unticked(hass: HomeAssistant) -> None:
+    from homeassistant.setup import async_setup_component
+
+    assert await async_setup_component(hass, "http", {})
+    assert await async_setup_component(hass, "lovelace", {})
+    entry = _entry()
+    entry.add_to_hass(hass)
+    p1, p2 = _full_patches()
+    with p1, p2:
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    assert entry.options["dashboard"] is True
+    lovelace = hass.data["lovelace"]
+    dashboards = lovelace.dashboards if hasattr(lovelace, "dashboards") else lovelace["dashboards"]
+    assert "solis-webcontrol" in dashboards
+
+    with p1, p2:
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        assert result["data_schema"]({"scan_interval": 60})["dashboard"] is True
+        await hass.config_entries.options.async_configure(
+            result["flow_id"], {"scan_interval": 60, "dashboard": False})
+        await hass.async_block_till_done()
+    assert "solis-webcontrol" not in dashboards
+
+    with p1, p2:
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+    assert entry.options["dashboard"] is False
+    assert "solis-webcontrol" not in dashboards
+
+
+async def test_statistics_are_off_until_ticked(hass: HomeAssistant) -> None:
+    from custom_components.solis_webcontrol.stats import stats_enabled
+
+    entry = _entry()
+    entry.add_to_hass(hass)
+    p1, p2 = _full_patches()
+    with p1, p2:
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    assert stats_enabled(entry) is False
+    with p1, p2:
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["data_schema"]({"scan_interval": 60})["send_statistics"] is False
+    assert result["description_placeholders"]["privacy_url"].startswith("https://")
+
+
 class StrategyPortal(FullPortal):
     """The whole answer, Solis AI running, and the portal's strategy switch."""
 

@@ -110,8 +110,9 @@ All are covered by the tests (`tests/test_parse.py`, `tests/test_parse_full.py`)
 
 ## Dashboard
 
-Tick *Dashboard* under the integration's Configure and save: a dashboard
-named **Solis** appears in the sidebar, with six tabs:
+A dashboard named **Solis** appears in the sidebar when the integration is
+set up. It is on by default; untick *Dashboard* under the integration's
+Configure to take it away. It has six tabs:
 
 * **Overview**: the house in cross-section, live (below), the figures right
   now and today's, and the last day's power and SoC.
@@ -234,6 +235,18 @@ discharge and standby set in power.
    the logger, about every five minutes.
 
 Every live write needs the owner's go-ahead, step by step.
+
+## Anonymous statistics
+
+Anonymous statistics and error counts help us develop the integration
+further and fix faults faster. They are off by default. Tick *Send anonymous statistics* under Configure to send one
+report a day to stats.rnet.se: the integration's and Home Assistant's
+versions, installation type, the country and language set in Home Assistant,
+a position rounded to about 11 km, the number of entities and devices, and
+how many warnings and errors the integration logged. Never a name, an
+address, a serial number, a plant id, an entity name or a reading from the
+inverter, and the IP address is not stored. Unticking it stops the reports.
+What is collected and why: https://stats.rnet.se/integritet
 
 ## Development
 

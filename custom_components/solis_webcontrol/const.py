@@ -40,9 +40,12 @@ DEADBAND_W = 200        # a new setpoint closer than this to the standing one is
 HOLD_BELOW_W = 150      # a charge below this is a hold (EMS's 100 W token): Standby
 RATED_FALLBACK_W = 12000
 
-# The dashboard (dashboard.py): built when the option is ticked and saved.
+# The dashboard (dashboard.py): on by default, built at the first set-up and
+# whenever the option is saved ticked; unticking it takes the plant off.
 NAME = "Solis Webcontrol"
 CONF_DASHBOARD = "dashboard"
+# Must match OPTION_KEY in stats.py; here so config_flow need not import it.
+CONF_SEND_STATISTICS = "send_statistics"
 DASHBOARD_PENDING = f"{DOMAIN}_dashboard_pending"
 # The house card (www/solis-house-card.js), served by the integration.
 CARD_URL = f"/{DOMAIN}/solis-house-card.js"

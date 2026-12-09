@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.1 (2026-12-09)
+
+* The dashboard is on by default. A plant set up from now on gets it at once,
+  and so does one where the choice was never saved; untick *Dashboard*
+  under Configure to take it away, and it stays away.
+* Anonymous usage statistics, off by default: one report a day to
+  stats.rnet.se once the owner ticks *Send anonymous statistics* under
+  Configure (versions, installation type, country, a position rounded to
+  about 11 km, entity counts, how many warnings and errors were logged).
+  No reading from the inverter, no serial number, no plant id.
+
 ## 0.5.0 (2026-12-05)
 
 * The control keeps watching a command after it took. On every poll it
