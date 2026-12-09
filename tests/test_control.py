@@ -32,8 +32,12 @@ def telemetry(**kw):
 
 class FakeClient:
     def __init__(self, *, strategies=None, rule=None, refuse=None, chosen="ST004", running=True,
-                 save_takes=True) -> None:
+                 save_takes=True, hidden=False) -> None:
         self.calls: list[tuple] = []
+        # hidden: the station detail names no strategy (as from 2026-12-09);
+        # the list marks the chosen one and the rule carries its hour.
+        self.hidden = hidden
+        self.hour = ("2026-12-05 10:03:00", "2026-12-05 11:03:00")
         self.chosen, self.running = chosen, running
         self.save_takes = save_takes
         self._strategies = strategies if strategies is not None else [
@@ -44,11 +48,16 @@ class FakeClient:
 
     async def strategies(self, station_id, touscd_version=""):
         self.calls.append(("strategies", station_id, touscd_version))
-        return self._strategies
+        if not self.hidden:
+            return self._strategies
+        return [{**s, "status": 1 if s["strategyTemplateCode"] == self.chosen else 0} for s in self._strategies]
 
     async def strategy_rule(self, station_id, strategy_code, touscd_version=""):
         self.calls.append(("rule", strategy_code))
-        return json.loads(json.dumps(self._rule))
+        rule = json.loads(json.dumps(self._rule))
+        if self.hidden:
+            rule["startTime"], rule["endTime"] = self.hour
+        return rule
 
     async def save_rule(self, station_id, body):
         self.calls.append(("save", body))
@@ -62,6 +71,8 @@ class FakeClient:
         self.running = running
 
     async def station_detail(self, station_id):
+        if self.hidden:
+            return {"smartEnergyConfig": {"strategyStatus": 0}}
         return {"smartEnergyConfig": {"currStrategyTemplateCode": self.chosen,
                                       "strategyStatus": 1 if self.running else 0}}
 
@@ -128,6 +139,36 @@ def test_the_reserved_soc_goes_with_its_switch_off() -> None:
     on = ctl.rule_body({**rule, "dischargeProtectionSocRegSwitch": 1},
                        ctl.target_for(-1000, limits=LIMITS, floor_soc=20), touscd_version=2)
     assert on["dischargeProtectionSocRegSwitch"] == 1
+
+
+def test_within_the_rules_hour() -> None:
+    rule = {"startTime": "2026-12-09 14:06:00", "endTime": "2026-12-09 15:06:00"}
+    assert ctl.within_hour(rule, dt.datetime(2026, 12, 9, 14, 30)) is True
+    assert ctl.within_hour(rule, dt.datetime(2026, 12, 9, 15, 6)) is False
+    assert ctl.within_hour({}, dt.datetime(2026, 12, 9, 14, 30)) is None
+
+
+async def test_a_plant_that_no_longer_names_its_strategy_is_read_from_the_list() -> None:
+    client = FakeClient(hidden=True, chosen="ST001")
+    c, _ = controller(client)
+    hidden = telemetry(strategy_template=None, strategy_running=False)
+    await c.write(-1000, telemetry=hidden, now=NOW)
+    assert c.result == "ack"                     # the list marks ST004, inside its hour
+    # the poll's telemetry names nothing either; the list still answers
+    await c.settle(hidden, NOW + dt.timedelta(minutes=5))
+    assert c.result == "ack"
+    # handing back stops it, as it runs
+    await c.write(0, telemetry=hidden, now=NOW + dt.timedelta(minutes=10))
+    assert client.sent()[-1] == ("running", False)
+
+
+async def test_past_its_hour_a_listed_real_time_control_does_not_run() -> None:
+    client = FakeClient(hidden=True)
+    client.hour = ("2026-12-05 08:00:00", "2026-12-05 09:00:00")
+    c, _ = controller(client)
+    c._may_stand = True
+    await c.write(0, telemetry=telemetry(strategy_template=None, strategy_running=False), now=NOW)
+    assert ("running", False) not in client.sent()
 
 
 # --- what is sent, and when -------------------------------------------------

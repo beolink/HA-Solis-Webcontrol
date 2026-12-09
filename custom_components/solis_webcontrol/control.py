@@ -153,6 +153,20 @@ def target_for(setpoint_w: float, *, limits: dict[str, Any], floor_soc: float | 
     return Target("charge" if charge else "discharge", kw, round(soc), setpoint_w)
 
 
+def within_hour(rule: dict[str, Any], now: dt.datetime) -> bool | None:
+    """Whether ``now`` falls inside a real-time rule's start and end, given
+    in the plant's local time ("2026-12-09 14:06:00"); None when the rule
+    carries no hour."""
+    try:
+        start = dt.datetime.strptime(str(rule.get("startTime")), "%Y-%m-%d %H:%M:%S")
+        end = dt.datetime.strptime(str(rule.get("endTime")), "%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        return None
+    # Home Assistant's clock in its own zone, as the plant's (Stockholm here).
+    local = now.replace(tzinfo=None)
+    return start <= local < end
+
+
 def strategy_body(rule: dict[str, Any], template: str, *, touscd_version: Any) -> dict[str, Any]:
     """A strategy's rule with the keys the window adds when it saves one."""
     body = dict(rule)
@@ -338,7 +352,7 @@ class Controller:
                 self._set("idle", CONTROL_OFF)
                 return
             try:
-                template, running = await self._plant_strategy()
+                template, running = await self._plant_strategy(now)
                 if template != REALTIME or running is False:
                     self._stop_if_it_starts(now)
                     self._set("idle", CONTROL_OFF)
@@ -350,11 +364,32 @@ class Controller:
                 return
             self._set("idle", HANDED_BACK, {"action": "return", "setpoint_w": 0.0, "at": now.isoformat()})
 
-    async def _plant_strategy(self) -> tuple[str | None, bool | None]:
+    async def _plant_strategy(self, now: dt.datetime) -> tuple[str | None, bool | None]:
         """The plant's chosen strategy and whether it runs, read fresh from
-        the station detail."""
+        the station detail, or from the strategy list where the station
+        detail no longer names one."""
         station = await self._client.station_detail(self._station_id)
-        return _strategy_field(station, "currStrategyTemplateCode"), strategy_running(station)
+        template = _strategy_field(station, "currStrategyTemplateCode")
+        if template is not None:
+            return template, strategy_running(station)
+        return await self._listed_strategy(station.get("touscdVersion"), now)
+
+    async def _listed_strategy(self, version: Any, now: dt.datetime) -> tuple[str | None, bool | None]:
+        """Since 2026-12-09 the station detail of a plant can stop naming its
+        strategy (no current code, status 0) while Real-time Control runs:
+        a discharge saved at 14.06 held 1 kW until it ran out at 15.06. The
+        strategy list still marks the chosen one (``status`` 1), and Real-time
+        Control's rule carries its hour, so it runs while now is inside it."""
+        listed = await self._client.strategies(self._station_id, version if version is not None else "")
+        chosen = next((s for s in listed if str(s.get("status")) == "1" and s.get("strategyTemplateCode")), None)
+        if chosen is None:
+            return None, False
+        template = str(chosen["strategyTemplateCode"])
+        if template != REALTIME or not chosen.get("strategyCode"):
+            return template, None
+        rule = await self._client.strategy_rule(self._station_id, chosen["strategyCode"],
+                                                version if version is not None else "")
+        return template, within_hour(rule, now)
 
     async def _command(self, setpoint_w: float, *, telemetry: Any, now: dt.datetime) -> None:
         version = getattr(telemetry, "touscd_version", None)
@@ -369,7 +404,7 @@ class Controller:
             # Already saved: nothing to send. Unconfirmed, the plant is
             # asked again (cheap, read only).
             if not self._confirmed:
-                template, running = await self._plant_strategy()
+                template, running = await self._plant_strategy(now)
                 self._judge(template, running, now)
             elif self.result != "ack" and self._mismatch_since is None:
                 self._set("ack", None)
@@ -389,7 +424,7 @@ class Controller:
         self.command = {"action": target.action, "setpoint_w": setpoint_w, "kw": target.kw, "soc": target.soc,
                         "hours": DURATION_H, "at": now.isoformat()}
         await asyncio.sleep(CONFIRM_WAIT_S)
-        template, running = await self._plant_strategy()
+        template, running = await self._plant_strategy(now)
         self._judge(template, running, now)
 
     def _stop_if_it_starts(self, now: dt.datetime) -> None:
@@ -407,6 +442,15 @@ class Controller:
         template = getattr(telemetry, "strategy_template", None)
         running = getattr(telemetry, "strategy_running", None)
         async with self._lock:
+            standing = (self.enabled and self._standing is not None and self._standing.action != "return"
+                        and self._last_save is not None)
+            if template is None and (standing or self._stop_until is not None):
+                # The station detail named no strategy: asked of the list.
+                try:
+                    template, running = await self._listed_strategy(getattr(telemetry, "touscd_version", None), now)
+                except PortalError as err:
+                    _LOGGER.warning("Reading the plant's strategy list failed: %s", err)
+                    return
             if self._stop_until is not None:
                 if now >= self._stop_until:
                     self._stop_until = None
@@ -471,7 +515,7 @@ class Controller:
         if not self._may_stand:
             self._set("ack", None, {"action": "return", "setpoint_w": 0.0, "sent": False})
             return
-        template, running = await self._plant_strategy()
+        template, running = await self._plant_strategy(now)
         self._may_stand = False
         self._standing = None
         if template != REALTIME or running is False:

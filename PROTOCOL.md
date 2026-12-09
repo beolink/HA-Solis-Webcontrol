@@ -229,3 +229,22 @@ scheduling; "manual actions may override the optimized settings"), then a
 this inverter has not been read.
 
 The integration does not use this path; see the EMS window above.
+
+## When the station detail stops naming the strategy (2026-12-09)
+
+From about 14.00 on 2026-12-09 the plant's `smartEnergyConfig` came back
+with `strategyStatus` 0, no `currStrategyCode` or `currStrategyTemplateCode`,
+`showEntryButton` 0 and `showSysQuickSetting` 0; the portal (new bundle
+`index-DfUftXtp.js`) then draws no EMS cards. Real-time Control still ran:
+a discharge saved at 14.06 held the battery at 1 kW from the 14.10 reading
+until its hour ran out at 15.06. The strategy list (`/seng/stationStrategy/
+list`) still marks the chosen strategy with `status` 1, and Real-time
+Control's rule carries `startTime` and `endTime` in the plant's local time,
+so the driver reads the chosen strategy from the list, and takes Real-time
+Control as running while now is inside its hour, whenever the station detail
+names none.
+
+The rule saved then still carried `minDischargeProtectionSoc` 80 without
+`dischargeProtectionSocRegSwitch`, although the driver now sends the switch
+(off, as the battery settings have it); whether that switch is what let the
+14.06 discharge through, after the 13.12 one stood still at 45 %, is open.
