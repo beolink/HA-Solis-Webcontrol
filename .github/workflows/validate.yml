@@ -25,9 +25,7 @@ jobs:
         with:
           category: integration
           # Brand images ship in the integration itself (custom_components/<domain>/brand/),
-          # which Home Assistant reads since 2026.3; the brands repository no longer takes
-          # custom integrations.
-          ignore: brands
+          # which Home Assistant reads since 2026.3 and the HACS action accepts.
 
   tests:
     name: Unit tests (transport, parsing, control)
