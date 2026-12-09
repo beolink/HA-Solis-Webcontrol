@@ -117,6 +117,19 @@ def test_the_body_is_the_rule_with_the_forms_fields() -> None:
         ctl.rule_body(RULE, ctl.target_for(0, limits=LIMITS, floor_soc=30), touscd_version=3)
 
 
+def test_the_reserved_soc_goes_with_its_switch_off() -> None:
+    rule = {**RULE, "minDischargeProtectionSoc": 80,
+            "batteryControlProperties": {"minDischargeProtectionSoc": 80, "dischargeProtectionSocRegSwitch": 0}}
+    body = ctl.rule_body(rule, ctl.target_for(-1000, limits=LIMITS, floor_soc=20), touscd_version=2)
+    assert (body["minDischargeProtectionSoc"], body["dischargeProtectionSocRegSwitch"]) == (80, 0)
+    bare = ctl.rule_body({**RULE, "minDischargeProtectionSoc": 80},
+                         ctl.target_for(-1000, limits=LIMITS, floor_soc=20), touscd_version=2)
+    assert bare["dischargeProtectionSocRegSwitch"] == 0
+    on = ctl.rule_body({**rule, "dischargeProtectionSocRegSwitch": 1},
+                       ctl.target_for(-1000, limits=LIMITS, floor_soc=20), touscd_version=2)
+    assert on["dischargeProtectionSocRegSwitch"] == 1
+
+
 # --- what is sent, and when -------------------------------------------------
 
 async def test_with_the_switch_off_nothing_is_read_or_sent() -> None:

@@ -217,6 +217,16 @@ def rule_body(rule: dict[str, Any], target: Target, *, touscd_version: Any) -> d
     protect = kept("minDischargeProtectionSoc", None)
     if protect is not None:   # the window asks it only for its A016 action
         body["minDischargeProtectionSoc"] = protect
+        # The reserved SoC only holds when its switch is on. The real-time
+        # rule carries the level without the switch, and a discharge saved
+        # that way stood still at 45 % with the level at 80 (2026-12-09), so
+        # the switch goes along as the battery settings have it: off unless
+        # the owner turned it on.
+        battery = rule.get("batteryControlProperties") if isinstance(rule.get("batteryControlProperties"), dict) else {}
+        switch = rule.get("dischargeProtectionSocRegSwitch")
+        if switch is None:
+            switch = battery.get("dischargeProtectionSocRegSwitch")
+        body["dischargeProtectionSocRegSwitch"] = 1 if switch == 1 else 0
     return body
 
 
