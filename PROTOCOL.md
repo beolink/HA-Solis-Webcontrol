@@ -248,3 +248,19 @@ The rule saved then still carried `minDischargeProtectionSoc` 80 without
 `dischargeProtectionSocRegSwitch`, although the driver now sends the switch
 (off, as the battery settings have it); whether that switch is what let the
 14.06 discharge through, after the 13.12 one stood still at 45 %, is open.
+
+## A save while a command runs does not reach the inverter (2026-12-09)
+
+Charge 1 kW saved 17.20 (rule 17.20 to 18.20): charging from the 17.20
+reading. The driver's renewal saved the same rule again at 18.01; the portal
+then showed the rule as 18.01 to 19.01, still chosen. The inverter went on
+with the first command and stopped it at 18.20, its own end: self-use from
+the 18.20 reading, while the portal still showed Real-time Control chosen
+(so the driver went on reporting ack). Setpoint 0 at 18.33 stopped the
+strategy (status 0 in the list); self-use at the 18.35 reading. From the
+18.40 reading the battery charged at 1 kW again, with control off and no
+strategy chosen in the portal, until the renewed rule's end (charging at the
+19.05 reading, self-use at 19.10). So a rule saved while another runs is
+held back, and is delivered after all when the strategy is touched again,
+here by the stop. A renewal by saving again is therefore not a renewal, and
+handing back after one does not stop what was held back.
