@@ -267,6 +267,16 @@ pytest -c tests_ha/pytest.ini tests_ha
 The tests run on recorded portal answers (`tests/fixtures/`) with every id,
 serial number, name and address replaced.
 
+## Versions
+
+Releases are numbered by the calendar as `YY.M.N`: the year's last two
+digits, the month without a leading zero, and a running number that starts
+at 0 every month. `26.12.0` is the first release of December 2026, `26.12.1`
+the next one, and `27.1.0` the first of January 2027. The number tells when
+a release came out, not how large the change is: the changelog says what
+changed. The last version numbered the old way was 0.5.2, and HACS and Home
+Assistant rank every calendar version above it.
+
 ## License
 
 Apache 2.0.

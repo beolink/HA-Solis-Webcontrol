@@ -1,5 +1,12 @@
 # Changelog
 
+## 26.12.0
+
+* **Calendar versions.** Releases are numbered `YY.M.N` from this one on:
+  the year, the month and a running number that starts at 0 every month
+  (see Versions in the README). HACS and Home Assistant rank it above 0.5.2,
+  the last version numbered the old way.
+
 ## 0.5.2 (2026-12-09)
 
 * The repository's validation runs every HACS check; the integration itself
