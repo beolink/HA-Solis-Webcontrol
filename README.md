@@ -228,6 +228,28 @@ portal once each time the switch goes on, and the driver refuses (nothing
 sent) where the plant's window has no Real-time Control with charge,
 discharge and standby set in power.
 
+### Inverter settings to check first
+
+Battery control only asks; the inverter's own settings in SolisCloud decide
+what it may do. Check these before you turn the switch on (all seen on the
+first plant, December 2026):
+
+* **Grid charging allowed** in the inverter's storage mode (Self-Use with
+  grid charging). Without it a charge sent at night is taken, *ack*, but
+  the battery stands still: nothing to charge from.
+* **Battery reserve and over-discharge SoC.** The battery does not
+  discharge below them; a discharge asked below a reserve stands still.
+  The driver sends the reserve's switch as the battery settings have it.
+* **No virtual power plant.** A plant that has joined one (SolisCloud
+  Dispatch) is steered by the portal, which refuses Real-time Control.
+* **Solis AI and scheduled strategies.** A save of Real-time Control
+  replaces the plant's strategy, but Solis AI was seen starting again by
+  itself; turn it off if EMS is to steer, and watch *last command* for a
+  *nak* that says the strategy was taken over.
+
+The battery check reports a command the battery does not follow (standing
+still for 15 minutes) as *nak*, whichever of these is the cause.
+
 **Not proven on a real plant yet.** Open questions:
 
 1. What the plant does when an hour runs out without a renewal.

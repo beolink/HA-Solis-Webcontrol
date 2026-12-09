@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Inloggning till SolisCloud (webbportalen)",
-        "description": "Tillfällig brygga: loggar in på SolisClouds webbplats som webbsidan gör, med anläggningsägarens inloggning, tills Solis ger tillgång till det officiella API:t. Lösenordet sparas i Home Assistant så att integrationen kan logga in igen. {portal_message}",
+        "description": "Tillfällig brygga: loggar in på SolisClouds webbplats som webbsidan gör, med anläggningsägarens inloggning, tills Solis ger tillgång till det officiella API:t. Lösenordet sparas i Home Assistant så att integrationen kan logga in igen. Innan du slår på batteristyrningen, kontrollera följande för växelriktaren i SolisCloud: att nätladdning är tillåten i dess lagringsläge (annars står en laddning från nätet still), batteriets reserv-SoC och överurladdnings-SoC (batteriet laddar inte ur under dem), att anläggningen inte är med i något virtuellt kraftverk (då styr portalen den och nekar Realtidsstyrning), och att Solis AI eller någon annan schemalagd strategi inte tar tillbaka batteriet. README:n listar dem. {portal_message}",
         "data": {
           "username": "Användarnamn eller e-post",
           "password": "Lösenord",
