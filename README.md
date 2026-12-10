@@ -229,7 +229,7 @@ is a *nak* too: switch Solis AI off first.
 |---|---|
 | above 150 W | Charge slot at setpoint / battery voltage in whole amperes (1 A is about 0.4 kW at 413 V; at most the battery's charge limit), up to 100 %, grid charging (storage mode bit 5) on; the discharge slot off |
 | 1 to 149 W (EMS's 100 W hold) | Charge slot at 0 A, grid charging as you had it (not yet verified live) |
-| below 0 | Discharge slot at the setpoint in amperes, down to the inverter's over-discharge SoC; the charge slot off, grid charging as you had it |
+| below 0 | Discharge slot at the setpoint in amperes, down to one above the inverter's over-discharge SoC (the lowest a slot takes); the charge slot off, grid charging as you had it |
 | 0 | Both slots off and their times 00:00-00:00, grid charging as you had it |
 
 The slot runs from the inverter's own clock a minute ago to an hour ahead

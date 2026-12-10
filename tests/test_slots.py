@@ -116,8 +116,8 @@ async def test_a_discharge_closes_the_charge_slot_first_and_puts_grid_charging_b
     await c.write(-1000, telemetry=telemetry(), now=NOW + dt.timedelta(minutes=5))
     assert c.result == "ack", c.reason
     assert [(cid, v) for cid, v, _ in api.writes] == [
-        (5921, "0"), (5986, "2"), (5987, "10:05-11:06"), (636, "1"), (5927, "1")]
-    assert c.command["soc"] == 20                               # the over-discharge SoC, read from the inverter
+        (5921, "0"), (5986, "2"), (5984, "21"), (5987, "10:05-11:06"), (636, "1"), (5927, "1")]
+    assert c.command["soc"] == 21              # one above the over-discharge SoC (20), the lowest a slot takes
 
 
 async def test_a_hold_is_the_charge_slot_at_0_A_with_grid_charging_as_the_owner_had_it() -> None:

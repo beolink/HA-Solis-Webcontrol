@@ -22,8 +22,9 @@ charge a hold) becomes:
   off;
 * below ``HOLD_BELOW_W``, EMS's 100 W token among them: charge slot 6 at
   0 A, grid charging as the owner had it (not yet seen live: README);
-* − W: discharge slot 6 at |W| / the voltage, down to the inverter's
-  over-discharge SoC; charge slot 6 off, grid charging as the owner had it;
+* − W: discharge slot 6 at |W| / the voltage, down to one above the
+  inverter's over-discharge SoC (the lowest a slot takes); charge slot 6
+  off, grid charging as the owner had it;
 * 0: both of slot 6 off, their times 00:00-00:00, grid charging as the owner
   had it.
 
@@ -204,7 +205,11 @@ def slot_command(setpoint_w: float, *, volts: float | None, state: dict[int, str
         floor = getattr(telemetry, "overdischarge_soc", None)
     if floor is None:
         raise ControlRefused(NO_FLOOR)
-    return SlotCommand(Target("discharge", round(amps * volts / 1000, 1), int(floor), setpoint_w), amps)
+    # A slot's SoC must lie above the over-discharge SoC: 20 was kept at the
+    # old 50 with no error (2026-12-10), and solis_cloud_control offers the
+    # over-discharge SoC + 1 as the lowest.
+    soc = min(FULL_SOC, int(floor) + 1)
+    return SlotCommand(Target("discharge", round(amps * volts / 1000, 1), soc, setpoint_w), amps)
 
 
 class SlotController:

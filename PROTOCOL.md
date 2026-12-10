@@ -310,3 +310,10 @@ slot switched off at 10.18; the reading at 10.21.59 showed self-use again.
 Every value read back at once. Real-time Control does not use bit 5: the
 storage mode stayed 1 while it charged at 2 kW from the grid.
 
+
+First run of slot control, 2026-12-10: charge slot 6 at 5 A (written
+14.54.24) charged at 2 095 W at the first reading, 14.56.59; at 2 A, 807 W
+at the first reading. A discharge slot SoC of 20 (the over-discharge SoC)
+was answered without an error and kept at its old 50: a slot's SoC must lie
+above the over-discharge SoC (solis_cloud_control offers that + 1 as the
+lowest). The hand back left both slots off, 00:00-00:00, storage mode 1.
