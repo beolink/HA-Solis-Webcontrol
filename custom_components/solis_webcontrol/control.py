@@ -55,7 +55,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .client import PortalError, SolisTransport
-from .const import DEADBAND_W, DURATION_H, HOLD_BELOW_W, RENEW_S
+from .const import DEADBAND_W, DURATION_H, HOLD_BELOW_W, RENEW_S, STALE_AFTER_S
 from .parse import _strategy_field, strategy_running
 
 _LOGGER = logging.getLogger(__name__)
@@ -71,6 +71,8 @@ CONTROL_OFF = "control is off"
 HELD_BACK = ("handed back, but the battery still does the last command ({action}) at {measured}: SolisCloud may "
              "have delivered a save it held back; it runs out by {end} at the latest")
 HANDED_BACK = "control is off; the inverter runs its own mode"
+OFFLINE = ("nothing sent: the inverter is offline in SolisCloud ({why}); a command saved now would wait there "
+           "and could start once it is back. It is sent when the plant reports again")
 NOT_CHOSEN = ("saved in Real-time Control, but SolisCloud has not made it the plant's running strategy "
               "(chosen: {template}); nothing was started")
 SAVED_WAITING = "saved in Real-time Control; waiting for SolisCloud to choose and start it"
@@ -110,6 +112,30 @@ MISMATCH_S = 900
 IDLE_W = 100
 HOLD_TOLERANCE_W = 300
 SOC_MARGIN = 2
+
+
+def offline_reason(telemetry: Any, now: dt.datetime) -> str | None:
+    """Why the plant cannot take a command now, or None. On 2026-12-09 the
+    logger fell silent at 23.25; saves at 00.20 and 00.46 were stored by the
+    portal and answered "Command execute fail". A save stored like that may
+    still reach the inverter when the logger is back, after its owner moved
+    on, so none is made while the plant is offline. Unknown counts as online."""
+    if telemetry is None:
+        return None
+    if getattr(telemetry, "state", None) == 2:
+        return "the portal says offline"
+    if getattr(telemetry, "logger_online", None) is False:
+        return "the data logger is not connected"
+    measured = getattr(telemetry, "measured_at", None)
+    if measured is not None:
+        try:
+            age = (now - measured).total_seconds()
+        except TypeError:   # one of them without a time zone
+            return None
+        if age > STALE_AFTER_S:
+            stamp = measured.astimezone(now.tzinfo) if now.tzinfo else measured
+            return f"no reading since {stamp:%H:%M}"
+    return None
 
 
 class ControlRefused(Exception):
@@ -320,6 +346,7 @@ class Controller:
         self._rule: dict[str, Any] | None = None   # Real-time Control's rule, read once per switch-on
         self._mismatch_since: dt.datetime | None = None  # first reading of a battery doing something else
         self._handed_back: tuple[Target, dt.datetime, dt.datetime] | None = None  # last command, when, its end
+        self._waiting_online = False               # a command held back here while the plant was offline
         self.enabled = False
         self.setpoint_w = 0.0
         self.grid_limit_w: float | None = None     # kept and reported, never sent
@@ -336,6 +363,11 @@ class Controller:
     def renewal_due(self, now: dt.datetime) -> bool:
         return (self.enabled and self._standing is not None and self._standing.action != "return"
                 and self._last_save is not None and now - self._last_save >= dt.timedelta(seconds=RENEW_S))
+
+    def back_online(self, telemetry: Any, now: dt.datetime) -> bool:
+        """A command was held back here while the plant was offline, and it
+        reports again: time to send it."""
+        return self.enabled and self._waiting_online and offline_reason(telemetry, now) is None
 
     async def write(self, setpoint_w: float, *, telemetry: Any, now: dt.datetime) -> None:
         """Make Real-time Control do what ``setpoint_w`` asks, or say why not.
@@ -362,6 +394,7 @@ class Controller:
         would stop the owner's own strategy, Solis AI among them)."""
         async with self._lock:
             self._rule = None
+            self._waiting_online = False
             self._remember_hand_back(now)
             standing, self._standing = self._may_stand, None
             self._may_stand = False
@@ -414,8 +447,18 @@ class Controller:
         limits = rule.get("stationBatterySystemValidation") or {}
         target = target_for(setpoint_w, limits=limits, floor_soc=getattr(telemetry, "overdischarge_soc", None))
         if target.action == "return":
+            # Handing back is still sent: a stop keeps an earlier save from
+            # starting when the plant is back.
+            self._waiting_online = False
             await self._hand_back(now)
             return
+        why = offline_reason(telemetry, now)
+        if why is not None:
+            # A renewal is held back too: the standing command runs out by
+            # itself within its hour.
+            self._waiting_online = True
+            raise ControlRefused(OFFLINE.format(why=why))
+        self._waiting_online = False
         renewal = self._last_save is not None and now - self._last_save >= dt.timedelta(seconds=RENEW_S)
         if same_command(self._standing, target) and not renewal:
             # Already saved: nothing to send. Unconfirmed, the plant is

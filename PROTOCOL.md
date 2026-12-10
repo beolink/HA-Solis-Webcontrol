@@ -264,3 +264,13 @@ strategy chosen in the portal, until the renewed rule's end (charging at the
 held back, and is delivered after all when the strategy is touched again,
 here by the stop. A renewal by saving again is therefore not a renewal, and
 handing back after one does not stop what was held back.
+
+## Saves while the logger is offline (2026-12-10)
+
+The data logger fell silent at 23.25.53 on 2026-12-09 (the inverter detail
+kept that timestamp, the collector offline; the official API's entities went
+unavailable too). Real-time Control saves at 00.20 and 00.46 were stored by
+the portal (the rule read back with the new power and hour) and answered
+"Command execute fail". Whether a stored save reaches the inverter when the
+logger returns was not seen; the driver no longer makes one while the plant
+is offline.

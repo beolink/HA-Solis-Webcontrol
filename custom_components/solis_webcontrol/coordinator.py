@@ -173,7 +173,7 @@ class SolisCoordinator(DataUpdateCoordinator[SolisData]):
             self.update_interval = dt.timedelta(seconds=self._base_s)
         telemetry = parse.parse(inverter, station)
         now = dt_util.now()
-        if self.control.renewal_due(now):
+        if self.control.renewal_due(now) or self.control.back_online(telemetry, now):
             await self.control.write(self.control.setpoint_w, telemetry=telemetry, now=now)
         else:
             await self.control.settle(telemetry, now)

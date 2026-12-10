@@ -474,3 +474,46 @@ async def test_a_new_command_starts_the_watch_afresh() -> None:
     assert c.result == "nak"
     await c.write(-2000, telemetry=telemetry(), now=at(20))
     assert c.result == "ack" and c._mismatch_since is None
+
+
+# --- offline: nothing is saved that could start later ----------------------
+
+AWARE = dt.datetime(2026, 12, 10, 0, 20, tzinfo=dt.timezone.utc)
+
+
+def test_offline_reason():
+    fresh = AWARE - dt.timedelta(minutes=5)
+    assert ctl.offline_reason(None, AWARE) is None
+    assert ctl.offline_reason(telemetry(state=1, logger_online=True, measured_at=fresh), AWARE) is None
+    assert ctl.offline_reason(telemetry(state=2), AWARE) == "the portal says offline"
+    assert ctl.offline_reason(telemetry(logger_online=False), AWARE) == "the data logger is not connected"
+    old = AWARE - dt.timedelta(minutes=55)
+    assert ctl.offline_reason(telemetry(measured_at=old), AWARE) == "no reading since 23:25"
+    # Unknown counts as online, a naive time too.
+    assert ctl.offline_reason(telemetry(measured_at=old.replace(tzinfo=None)), AWARE) is None
+
+
+async def test_an_offline_plant_gets_no_save_and_is_sent_to_once_it_reports():
+    client = FakeClient()
+    c = ctl.Controller(client, "st")
+    c.enabled = True
+    dark = telemetry(logger_online=False)
+    await c.write(-1000, telemetry=dark, now=NOW)
+    assert c.result == "nak" and "offline" in c.reason
+    assert not [call for call in client.calls if call[0] == "save"]
+    assert c.back_online(dark, NOW) is False
+    back = telemetry(logger_online=True)
+    assert c.back_online(back, NOW) is True
+    await c.write(-1000, telemetry=back, now=NOW)
+    assert [call for call in client.calls if call[0] == "save"]
+    assert c.back_online(back, NOW) is False
+
+
+async def test_handing_back_is_still_sent_while_offline():
+    client = FakeClient()
+    c = ctl.Controller(client, "st")
+    c.enabled = True
+    await c.write(-1000, telemetry=telemetry(), now=NOW)
+    await c.write(0, telemetry=telemetry(state=2), now=NOW)
+    assert c.result != "nak"
+    assert client.calls[-1] == ("running", False)

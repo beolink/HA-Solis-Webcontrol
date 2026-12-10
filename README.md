@@ -228,7 +228,12 @@ again, a renewal or a new power, is stopped first and saved 20 seconds
 later; a different action replaces the running one directly. After a hand
 back the battery is watched to the last rule's end: doing the last command
 again at its power is reported on *last command* (a save delivered late;
-nothing is sent for it, it runs out at its hour's end). When the renewals stop (Home Assistant
+nothing is sent for it, it runs out at its hour's end). While the plant is
+offline (the portal says so, the data logger is not connected, or no
+reading for 20 minutes) nothing is saved: the portal would store the
+command and could deliver it once the logger is back, after EMS has moved
+on. *Last command* says so, and the command is sent at the first poll that
+has the plant back. A hand back (0) is still sent. When the renewals stop (Home Assistant
 down, the link gone), the hour runs out by itself. The owner's export and
 import limits in the rule are sent back as they are. The rule is read from the
 portal once each time the switch goes on, and the driver refuses (nothing

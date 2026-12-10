@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Battery control saves nothing while the plant is offline (portal state,
+  data logger, or no reading for 20 minutes): the portal stored such saves
+  and answered "Command execute fail", and a stored save could start once
+  the logger is back. The command is sent at the first poll with the plant
+  back; a hand back is still sent.
+
 - Battery control: the same action again over a running command (the
   40-minute renewal, a new power) is stopped first and saved after 20 s.
   SolisCloud held back a plain re-save: the renewal did nothing, the
