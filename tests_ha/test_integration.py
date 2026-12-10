@@ -575,3 +575,38 @@ async def test_a_refused_key_or_an_inverter_without_six_slots_is_not_kept(hass: 
     assert result["errors"] == {"api_secret": "api_secret_missing"}
     assert "api_key_id" not in entry.options
     FakeOpenApi.mode = "43605"
+
+
+async def test_the_key_is_copied_once_from_solis_cloud_control(hass: HomeAssistant) -> None:
+    FakeOpenApi.mode, FakeOpenApi.refuse, FakeOpenApi.made = "43605", False, []
+    entry = _entry()
+    entry.add_to_hass(hass)
+    p1, p2 = _full_patches()
+    with p1, p2:
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+    # No Solis Cloud Control: no box.
+    assert "copy_cloud_control_key" not in result["data_schema"]({"scan_interval": 60})
+    other = MockConfigEntry(domain="solis_cloud_control", data={
+        "api_key": "OTHERKEY", "api_token": "OTHERSECRET", "inverter_sn": "SOMEONEELSE"})
+    other.add_to_hass(hass)
+    cloud = MockConfigEntry(domain="solis_cloud_control", data={
+        "api_key": "CCKEY", "api_token": "CCSECRET", "inverter_sn": "TESTSN0000000000"})
+    cloud.add_to_hass(hass)
+    with p1, p2:
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["data_schema"]({"scan_interval": 60})["copy_cloud_control_key"] is False
+    result = await _options(hass, entry, {"copy_cloud_control_key": True})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert (entry.options["api_key_id"], entry.options["api_secret"]) == ("CCKEY", "CCSECRET")
+    assert "copy_cloud_control_key" not in entry.options
+    assert FakeOpenApi.made[0].secret == "CCSECRET"            # checked before it was kept
+    assert entry.runtime_data.control.method == "slots"
+    # A copy: Solis Cloud Control gone, the key stays.
+    await hass.config_entries.async_remove(cloud.entry_id)
+    await hass.config_entries.async_remove(other.entry_id)
+    with p1, p2, _api_patch():
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+    assert entry.options["api_secret"] == "CCSECRET" and entry.runtime_data.control.method == "slots"

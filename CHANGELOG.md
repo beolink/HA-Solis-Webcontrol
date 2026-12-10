@@ -12,6 +12,9 @@
   the driver holds is kept across restarts, so a slot is never left running
   daily. Real-time Control stays for owners without a key. The key is left
   out of diagnostics, which now redact the options too.
+- Configure offers to copy the key once from the Solis Cloud Control
+  integration where it has one for the same inverter. A copy, not a link:
+  nothing depends on Solis Cloud Control afterwards.
 
 - Battery control saves nothing while the plant is offline (portal state,
   data logger, or no reading for 20 minutes): the portal stored such saves

@@ -57,7 +57,8 @@
           "send_statistics": "Skicka anonym statistik",
           "api_key_id": "Officiellt API: nyckel-id",
           "api_secret": "Officiellt API: nyckelns hemlighet",
-          "control_method": "Batteristyrning via"
+          "control_method": "Batteristyrning via",
+          "copy_cloud_control_key": "Kopiera nyckeln från Solis Cloud Control"
         },
         "data_description": {
           "scan_interval": "Hur ofta portalen läses. Loggern rapporterar ungefär var femte minut.",
@@ -65,7 +66,8 @@
           "send_statistics": "Anonym statistik och felrapportering hjälper oss att vidareutveckla integrationen och åtgärda fel snabbare. Av tills du kryssar i den. En rapport per dygn till {endpoint}: integrationens version, Home Assistant-version, installationstyp och Python-version, språket och landet du ställt in i Home Assistant, en ungefärlig plats avrundad till cirka 11 km, och antal entiteter och enheter. Aldrig namn, adress, exakt position, serienummer, anläggnings- eller växelriktar-id, entitetsnamn, mätvärden från växelriktaren eller något finare än ett dygn, och din IP-adress sparas inte. Dessutom skickas ett slumpat id som skapas vid installationen, så att dygnsrapporterna kan hållas isär och raderas på begäran (servern sparar det bara som en hash), en hash som knyter ihop beolinks plugin på samma Home Assistant, hur många varningar och fel integrationen loggat sedan förra rapporten, och om den är igång eller väntar på att starta igen, aldrig själva meddelandena. Stänger du av den slutar rapporteringen, och installationen märks som avanmäld. Det som redan skickats står kvar: det är anonymt, bär ingen fritext och lagras per dygn. Radering på begäran, av den som driver tjänsten. Hela listan: {privacy_url}",
           "api_key_id": "Valfritt. Nyckeln från SolisClouds API-hantering (be Solis öppna API-åtkomst för ditt konto). Med en nyckel skriver batteristyrningen växelriktarens egen tidslucka 6, som når växelriktaren inom en minut och läses tillbaka; utan nyckel används portalens Real-time Control, som kan ta 1 till 20 minuter eller aldrig komma fram. Lämna tomt för att glömma en sparad nyckel.",
           "api_secret": "Lämnas det tomt behålls den sparade hemligheten. Den sparas i Home Assistant som lösenordet och loggas eller visas aldrig.",
-          "control_method": "Tidsluckor kräver nyckeln och en växelriktare med sex tidsluckor (TOU v2). Lucka 6, laddning och urladdning, hör då till integrationen: lägg dina egna luckor i 1 till 5."
+          "control_method": "Tidsluckor kräver nyckeln och en växelriktare med sex tidsluckor (TOU v2). Lucka 6, laddning och urladdning, hör då till integrationen: lägg dina egna luckor i 1 till 5.",
+          "copy_cloud_control_key": "Solis Cloud Control har redan en nyckel för den här växelriktaren. Ikryssad kopieras dess nyckel-id och hemlighet in i den här integrationen en gång, kontrolleras och sparas här; inget delas efteråt, så om Solis Cloud Control tas bort eller byter nyckel ligger kopian kvar som den är. Rutan sparas inte."
         }
       }
     },
@@ -74,7 +76,8 @@
       "api_no_serial": "Växelriktarens serienummer saknas i posten; lägg till integrationen på nytt.",
       "api_offline": "SolisCloud säger att växelriktaren är offline, så nyckeln kunde inte kontrolleras. Försök igen när den rapporterar. {api_message}",
       "api_refused": "Det officiella API:t nekade nyckeln eller svarade inte. {api_message}",
-      "api_no_tou_v2": "Nyckeln fungerar, men växelriktaren rapporterar inte sex tidsluckor (TOU v2), som styrning med tidsluckor kräver. Välj Real-time Control. {api_message}"
+      "api_no_tou_v2": "Nyckeln fungerar, men växelriktaren rapporterar inte sex tidsluckor (TOU v2), som styrning med tidsluckor kräver. Välj Real-time Control. {api_message}",
+      "cloud_control_key_missing": "Solis Cloud Control har inte längre någon nyckel för den här växelriktaren; skriv in nyckeln själv."
     }
   },
   "entity": {

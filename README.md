@@ -212,6 +212,11 @@ SolisCloud's API management, and enter its key id and secret under
 charge and six discharge slots, TOU v2) before it is kept. It is stored in
 Home Assistant like the password and left out of diagnostics; an empty
 secret field keeps the stored one, and an empty key id forgets the key.
+If the Solis Cloud Control integration already has a key for the same
+inverter, *Configure* offers a box that copies its key id and secret into
+this integration once. It is a copy: nothing is shared afterwards, and
+removing Solis Cloud Control or changing its key leaves the copy here as it
+is.
 
 **Slot 6 belongs to the integration** (charge slot 6 and discharge slot 6):
 keep your own slots in 1 to 5, which are never written. If slot 6 is

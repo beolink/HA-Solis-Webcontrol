@@ -17,6 +17,10 @@ CONF_SCAN_INTERVAL = "scan_interval"
 CONF_API_KEY_ID = "api_key_id"
 CONF_API_SECRET = "api_secret"
 CONF_CONTROL_METHOD = "control_method"
+# A box in Configure, never stored: copies the key once from the Solis Cloud
+# Control integration (another integration for the same official API).
+CONF_COPY_CLOUD_CONTROL_KEY = "copy_cloud_control_key"
+CLOUD_CONTROL_DOMAIN = "solis_cloud_control"
 METHOD_SLOTS = "slots"          # the inverter's slot 6 through the official API (slots.py)
 METHOD_REALTIME = "realtime"    # the portal's Real-time Control (control.py)
 
