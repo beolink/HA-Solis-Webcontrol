@@ -182,7 +182,7 @@ the smart control's on and off does in the portal
   it refuses where the account may not control the plant or a virtual power
   plant has full control of it.
 
-## Control (off, unverified)
+## Control (off by default)
 
 The EMS inverter contract is here:
 

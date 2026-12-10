@@ -264,17 +264,17 @@ EXPLAIN: dict[str, Text] = {
         "is done in the portal."),
     "control_enabled": Text(
         "Slår på styrningen från EMS Steward. Av som standard, och då skickas ingenting till "
-        "växelriktaren. På skickar integrationen det EMS ber om som SolisCloud:s Realtidsstyrning "
-        "(ladda, ladda ur eller vila, en timme i taget, förnyad medan EMS vill samma sak). Ett sparat "
-        "kommando väljer och startar Realtidsstyrning själv, några sekunder senare. Senaste kommando visar "
-        "väntar tills portalen rapporterar det, och nekat om det inte skett inom tre minuter. Av lämnar tillbaka till växelriktarens eget läge. Styrningen är inte färdigprovad "
-        "mot en riktig växelriktare.",
+        "växelriktaren. På skickar integrationen det EMS ber om: med en nyckel för SolisClouds officiella "
+        "API skrivs det till växelriktarens tidslucka 6 och läses tillbaka, och når fram inom en minut; "
+        "utan nyckel sparas det som SolisCloud:s Realtidsstyrning, som kan ta 1 till 20 minuter. Ett "
+        "kommando gäller en timme och förnyas medan EMS vill samma sak. Senaste kommando visar om det "
+        "togs emot. Av lämnar tillbaka till växelriktarens eget läge.",
         "Turns on control by EMS Steward. Off by default, and then nothing is sent to the inverter. On, "
-        "the integration sends what EMS asks for as SolisCloud's Real-time Control (charge, discharge "
-        "or standby, an hour at a time, renewed while EMS wants the same). A saved command chooses "
-        "and starts Real-time Control by itself, a few seconds later. Last command shows pending until the "
-        "portal reports it, and refused if that has not happened within three minutes. Off hands back to the inverter's own mode. The control is not fully "
-        "tried on a real inverter yet."),
+        "the integration sends what EMS asks for: with a key for SolisCloud's official API it is written "
+        "to the inverter's time slot 6 and read back, and arrives within a minute; without a key it is "
+        "saved as SolisCloud's Real-time Control, which can take 1 to 20 minutes. A command stands for an "
+        "hour and is renewed while EMS wants the same. Last command shows whether it was taken. Off hands "
+        "back to the inverter's own mode."),
     "battery_power_setpoint": Text(
         "Den effekt EMS Steward vill att batteriet ska ladda eller ladda ur med. Positiv betyder "
         "laddning, negativ urladdning. Noll lämnar tillbaka till växelriktarens eget läge, och under "

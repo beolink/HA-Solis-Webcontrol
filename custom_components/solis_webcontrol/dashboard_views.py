@@ -59,9 +59,6 @@ TEXT = {
         "phase_power": "Effekt per fas", "phase_current": "Ström per fas", "string": "Sträng {n}",
         "strings": "Strängarna", "limits": "Gränser och inställningar", "soc": "Laddning",
         "devices": "Enheterna", "status": "Status", "control": "Styrning",
-        "control_note": ("Styrningen är av som standard och inte provad mot en riktig växelriktare. "
-                         "Läs README innan den slås på. Varje kommando sparas som SolisCloud:s "
-                         "Realtidsstyrning, som då tar över från Solis AI."),
         "inverter": "Växelriktare", "battery_dev": "Batteri", "logger": "Datalogger", "model": "Modell",
         "model_id": "Modellkod", "serial": "Serienummer", "firmware": "Firmware", "maker": "Tillverkare",
     },
@@ -73,9 +70,6 @@ TEXT = {
         "phase_power": "Power per phase", "phase_current": "Current per phase", "string": "String {n}",
         "strings": "The strings", "limits": "Limits and settings", "soc": "State of charge",
         "devices": "The devices", "status": "Status", "control": "Control",
-        "control_note": ("Control is off by default and not tried on a real inverter. "
-                         "Read the README before turning it on. Each command is saved as SolisCloud's "
-                         "Real-time Control, which then takes over from Solis AI."),
         "inverter": "Inverter", "battery_dev": "Battery", "logger": "Data logger", "model": "Model",
         "model_id": "Model code", "serial": "Serial number", "firmware": "Firmware", "maker": "Manufacturer",
     },
@@ -329,7 +323,6 @@ def system_sections(plant: Mapping[str, Any], text: Mapping[str, str], several: 
                  text, with_card, "list")))
     out.append(_section(
         _heading(text["control"], "mdi:remote"),
-        {"type": "markdown", "content": text["control_note"]} if "control_enabled" in ents else None,
         *_values(plant, ("solis_ai", "control_enabled", "battery_power_setpoint", "last_command", "following",
                          "grid_power_limit"), text, with_card, "list")))
     return [s for s in out if s]
