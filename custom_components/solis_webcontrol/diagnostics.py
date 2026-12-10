@@ -10,10 +10,19 @@ from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.core import HomeAssistant
 
 from . import SolisConfigEntry
-from .const import CONF_INVERTER_ID, CONF_INVERTER_SN, CONF_PASSWORD, CONF_STATION_ID, CONF_USERNAME
+from .const import (
+    CONF_API_KEY_ID,
+    CONF_API_SECRET,
+    CONF_INVERTER_ID,
+    CONF_INVERTER_SN,
+    CONF_PASSWORD,
+    CONF_STATION_ID,
+    CONF_USERNAME,
+)
 
 TO_REDACT = {
     CONF_PASSWORD, CONF_USERNAME, CONF_INVERTER_SN, CONF_INVERTER_ID, CONF_STATION_ID, "token",
+    CONF_API_KEY_ID, CONF_API_SECRET,
     # serial numbers and ids
     "sn", "collectorSn", "collectorsn", "collectorId", "inverterSn", "inverterId", "batterySn", "firstOldBatterySn",
     "machineSn", "sno", "id", "stationId", "refId", "orgCode", "installerOrgCode", "sengRemark", "remarks",
@@ -61,7 +70,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: SolisCo
     return {
         "strategies": async_redact_data(strategies, TO_REDACT) if strategies is not None else None,
         "entry": async_redact_data(dict(entry.data), TO_REDACT),
-        "options": dict(entry.options),
+        "options": async_redact_data(dict(entry.options), TO_REDACT),
         "telemetry": async_redact_data(dataclasses.asdict(data.telemetry), TO_REDACT) if data else None,
         "control": coordinator.control.as_dict() if coordinator else None,
         "raw_inverter": async_redact_data(data.raw_inverter, TO_REDACT) if data else None,

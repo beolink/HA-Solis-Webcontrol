@@ -491,3 +491,87 @@ async def test_solis_ai_not_chosen_after_saving_is_not_started(hass: HomeAssista
     await _solis_ai_on_from_real_time_control(hass, chosen_on_save=False)
     assert StrategyPortal.saved == ["ST001"]
     assert StrategyPortal.switched == []
+
+
+class FakeOpenApi:
+    """Stands in for the official API: a key, a mode, and the registers."""
+
+    mode = "43605"
+    refuse = False
+    made: list[FakeOpenApi] = []
+
+    def __init__(self, session, key_id, secret, inverter_sn) -> None:
+        self.key_id, self.secret, self.inverter_sn = key_id, secret, inverter_sn
+        FakeOpenApi.made.append(self)
+
+    async def read(self, cid):
+        from custom_components.solis_webcontrol.openapi import OpenApiError
+
+        if FakeOpenApi.refuse:
+            raise OpenApiError("/v2/api/atRead: wrong sign (B0001)", "B0001")
+        return FakeOpenApi.mode
+
+
+def _api_patch():
+    return patch("custom_components.solis_webcontrol.openapi.SolisOpenApi", FakeOpenApi)
+
+
+async def _options(hass: HomeAssistant, entry, values: dict):
+    p1, p2 = _full_patches()
+    with p1, p2, _api_patch():
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"scan_interval": 60, "dashboard": False, **values})
+        await hass.async_block_till_done()
+    return result
+
+
+async def test_an_api_key_in_the_options_turns_on_slot_control(hass: HomeAssistant) -> None:
+    from custom_components.solis_webcontrol.diagnostics import async_get_config_entry_diagnostics
+
+    FakeOpenApi.mode, FakeOpenApi.refuse, FakeOpenApi.made = "43605", False, []
+    entry = _entry()
+    entry.add_to_hass(hass)
+    p1, p2 = _full_patches()
+    with p1, p2:
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    assert entry.runtime_data.control.method == "realtime"
+    result = await _options(hass, entry, {"api_key_id": "KEY1", "api_secret": "SECRET1"})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert FakeOpenApi.made[0].inverter_sn == "TESTSN0000000000"
+    assert entry.options["api_key_id"] == "KEY1" and entry.options["api_secret"] == "SECRET1"
+    assert entry.runtime_data.control.method == "slots"
+    diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+    assert "SECRET1" not in json.dumps(diagnostics, default=str)
+    # Saved again with the secret left empty: kept, and not checked again.
+    FakeOpenApi.made = []
+    result = await _options(hass, entry, {"api_key_id": "KEY1"})
+    assert result["type"] is FlowResultType.CREATE_ENTRY and entry.options["api_secret"] == "SECRET1"
+    assert FakeOpenApi.made == [] or all(a.secret == "SECRET1" for a in FakeOpenApi.made)
+    # Real-time Control chosen: the key is kept, the slots are not used.
+    await _options(hass, entry, {"api_key_id": "KEY1", "control_method": "realtime"})
+    assert entry.runtime_data.control.method == "realtime"
+    # The key id emptied: the key is forgotten.
+    await _options(hass, entry, {"control_method": "slots"})
+    assert "api_secret" not in entry.options and entry.runtime_data.control.method == "realtime"
+
+
+async def test_a_refused_key_or_an_inverter_without_six_slots_is_not_kept(hass: HomeAssistant) -> None:
+    entry = _entry()
+    entry.add_to_hass(hass)
+    p1, p2 = _full_patches()
+    with p1, p2:
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    FakeOpenApi.mode, FakeOpenApi.refuse = "43605", True
+    result = await _options(hass, entry, {"api_key_id": "KEY1", "api_secret": "BAD"})
+    assert result["type"] is FlowResultType.FORM and result["errors"] == {"base": "api_refused"}
+    assert "wrong sign" in result["description_placeholders"]["api_message"]
+    FakeOpenApi.mode, FakeOpenApi.refuse = "0", False
+    result = await _options(hass, entry, {"api_key_id": "KEY1", "api_secret": "S"})
+    assert result["errors"] == {"base": "api_no_tou_v2"}
+    result = await _options(hass, entry, {"api_key_id": "KEY1"})
+    assert result["errors"] == {"api_secret": "api_secret_missing"}
+    assert "api_key_id" not in entry.options
+    FakeOpenApi.mode = "43605"

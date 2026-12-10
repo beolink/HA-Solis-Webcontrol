@@ -334,6 +334,8 @@ class Controller:
     """The switch, the setpoint and the saves that make Real-time Control say
     them. One save at a time."""
 
+    method = "realtime"
+
     def __init__(self, client: SolisTransport, station_id: str) -> None:
         self._client = client
         self._station_id = station_id
@@ -359,6 +361,9 @@ class Controller:
         it may still run, so turning the switch off hands back."""
         self.enabled = True
         self._may_stand = True
+
+    def mark_ready(self) -> None:
+        """The platforms are up (slots.SlotController acts on it; nothing to do here)."""
 
     def renewal_due(self, now: dt.datetime) -> bool:
         return (self.enabled and self._standing is not None and self._standing.action != "return"
@@ -656,6 +661,7 @@ class Controller:
             "result": self.result,
             "reason": self.reason,
             "command": self.command,
+            "method": self.method,
             "last_save": self._last_save.isoformat() if self._last_save else None,
         }
 

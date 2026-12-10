@@ -54,14 +54,27 @@
         "data": {
           "scan_interval": "Poll interval",
           "dashboard": "Dashboard",
-          "send_statistics": "Send anonymous statistics"
+          "send_statistics": "Send anonymous statistics",
+          "api_key_id": "Official API: key id",
+          "api_secret": "Official API: key secret",
+          "control_method": "Battery control through"
         },
         "data_description": {
           "scan_interval": "How often the portal is read. The logger reports about every five minutes.",
           "dashboard": "On from the start: a dashboard named Solis in the sidebar, with the house in cross-section, energy, the grid per phase, the PV strings, the battery and the system (model, serial numbers, firmware). It is built again from the current entities every time this dialog is saved with the box ticked; what you changed by hand on its six tabs is replaced then, tabs you added yourself are kept. Unticked, the plant is taken off, and the dashboard goes with its last plant unless you added tabs of your own.",
-          "send_statistics": "Anonymous statistics and error counts help us develop the integration further and fix faults faster. Off until you tick it. One report per day to {endpoint}: the integration's version, the Home Assistant version, installation type and Python version, the language and the country you configured in Home Assistant, an approximate position rounded to about 11 km, and the number of entities and devices. Never a name, an address, an exact position, a serial number, a plant or inverter id, an entity name, a reading from the inverter or anything finer than one day, and your IP address is not stored. It also sends a random id created when the integration was installed, so that the daily reports can be kept apart and erased on request (the server keeps it only as a hash), a hash that links the beolink plugins running on the same Home Assistant, how many warnings and errors the integration logged since the previous report, and whether it is running or waiting to start again, never the messages themselves. Switching this off stops the reporting, and the installation is marked as having stopped. What has already been sent stays: it is anonymous, carries no free text and is stored per day. Erasure on request, from whoever runs the service. The full list: {privacy_url}"
+          "send_statistics": "Anonymous statistics and error counts help us develop the integration further and fix faults faster. Off until you tick it. One report per day to {endpoint}: the integration's version, the Home Assistant version, installation type and Python version, the language and the country you configured in Home Assistant, an approximate position rounded to about 11 km, and the number of entities and devices. Never a name, an address, an exact position, a serial number, a plant or inverter id, an entity name, a reading from the inverter or anything finer than one day, and your IP address is not stored. It also sends a random id created when the integration was installed, so that the daily reports can be kept apart and erased on request (the server keeps it only as a hash), a hash that links the beolink plugins running on the same Home Assistant, how many warnings and errors the integration logged since the previous report, and whether it is running or waiting to start again, never the messages themselves. Switching this off stops the reporting, and the installation is marked as having stopped. What has already been sent stays: it is anonymous, carries no free text and is stored per day. Erasure on request, from whoever runs the service. The full list: {privacy_url}",
+          "api_key_id": "Optional. The key from SolisCloud's API management (ask Solis to open API access for your account). With a key, battery control writes the inverter's own time slot 6, which reaches the inverter within a minute and is read back; without one it uses the portal's Real-time Control, which can take 1 to 20 minutes or never arrive. Leave empty to forget a stored key.",
+          "api_secret": "Left empty, the stored secret is kept. It is stored in Home Assistant like the password, and never logged or shown.",
+          "control_method": "Time slots need the key and an inverter with six time slots (TOU v2). Slot 6, charge and discharge, then belongs to this integration: keep your own slots in 1 to 5."
         }
       }
+    },
+    "error": {
+      "api_secret_missing": "Enter the key's secret too.",
+      "api_no_serial": "The inverter's serial number is missing from this entry; set the integration up again.",
+      "api_offline": "SolisCloud says the inverter is offline, so the key could not be checked. Try again when it reports. {api_message}",
+      "api_refused": "The official API refused the key, or did not answer. {api_message}",
+      "api_no_tou_v2": "The key works, but the inverter does not report six time slots (TOU v2), which time-slot control needs. Choose Real-time Control. {api_message}"
     }
   },
   "entity": {
@@ -356,6 +369,14 @@
     },
     "strategy_not_chosen": {
       "message": "Solis AI's rule was saved again, but SolisCloud still has {chosen} as the plant's strategy, so nothing was started. Look again in a minute, or choose Solis AI in the portal's EMS window."
+    }
+  },
+  "selector": {
+    "control_method": {
+      "options": {
+        "slots": "Time slots (official API)",
+        "realtime": "Real-time Control (web portal)"
+      }
     }
   }
 }

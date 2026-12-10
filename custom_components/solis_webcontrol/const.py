@@ -12,6 +12,13 @@ CONF_INVERTER_ID = "inverter_id"
 CONF_INVERTER_SN = "inverter_sn"
 CONF_PREFIX = "prefix"                # entity prefix, the one EMS Steward reads
 CONF_SCAN_INTERVAL = "scan_interval"
+# The official SolisCloud API (openapi.py), optional: the owner's key from
+# SolisCloud's API management, for battery control through time slots.
+CONF_API_KEY_ID = "api_key_id"
+CONF_API_SECRET = "api_secret"
+CONF_CONTROL_METHOD = "control_method"
+METHOD_SLOTS = "slots"          # the inverter's slot 6 through the official API (slots.py)
+METHOD_REALTIME = "realtime"    # the portal's Real-time Control (control.py)
 
 DEFAULT_PREFIX = "solis"
 DEFAULT_SCAN_INTERVAL_S = 60

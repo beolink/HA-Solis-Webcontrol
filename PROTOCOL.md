@@ -274,3 +274,39 @@ the portal (the rule read back with the new power and hour) and answered
 "Command execute fail". Whether a stored save reaches the inverter when the
 logger returns was not seen; the driver no longer makes one while the plant
 is offline.
+
+## Time slots through the official API (2026-12-10)
+
+The official SolisCloud API (`https://www.soliscloud.com:13333`, a key from
+SolisCloud's API management, HMAC-SHA1 signing as documented) reads and
+writes the inverter's settings as Modbus through the data logger:
+`/v2/api/atRead` (one cid, `data.msg`), `/v2/api/atReadBatch` (`cids`
+comma separated, a list of lists of `{cid, msg}`) and `/v2/api/control`
+(`cid`, `value`, and for bit-mask registers `yuanzhi`, the old value).
+B0072 means the inverter is offline; B0610 that the key may not use the cid
+(the passive-mode cids 184, 185 and 188 answered so on the test plant).
+
+The test plant's inverter has TOU v2 (cid 6798 = 43605, 0xAA55): six charge
+and six discharge slots.
+
+| | Switch | Time | Current (A) | SoC |
+|---|---|---|---|---|
+| Charge slot 1 | 5916 | 5946 | 5948 | 5928 |
+| Charge slot 6 | 5921 | 5961 | 5963 | 5933 |
+| Discharge slot 1 | 5922 | 5964 | 5967 | 5965 |
+| Discharge slot 6 | 5927 | 5987 | 5986 | 5984 |
+
+The twelve switches are bits 0 to 11 of one register (charge 1 to 6, then
+discharge 1 to 6); a switch is written as `1` or `0` with the register's old
+value as `yuanzhi`. Times are `HH:MM-HH:MM`. Cid 636 is the storage mode
+(bit 0 self-use, bit 1 TOU, bit 4 battery reserve, bit 5 grid charging),
+cid 56 the inverter's clock (`YYYY-MM-DD HH:MM:SS`), 7224 and 7226 the
+battery's charge and discharge current limits, 158 the over-discharge SoC.
+
+Live, 2026-12-10: grid charging on (636: 1 to 33), charge slot 1 at
+10:05-10:35, 5 A, SoC 100, written at 10.06.23. The first reading after it,
+10.06.59, showed the battery charging at 2 092 W (5 A at about 413 V). The
+slot switched off at 10.18; the reading at 10.21.59 showed self-use again.
+Every value read back at once. Real-time Control does not use bit 5: the
+storage mode stayed 1 while it charged at 2 kW from the grid.
+

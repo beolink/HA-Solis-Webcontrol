@@ -56,7 +56,8 @@ def backoff(base_s: int, failures: int) -> int:
 
 
 class SolisCoordinator(DataUpdateCoordinator[SolisData]):
-    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, client: SolisTransport) -> None:
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, client: SolisTransport,
+                 control: Any = None) -> None:
         config = {**entry.data, **entry.options}
         self._base_s = int(config.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL_S))
         super().__init__(hass, _LOGGER, config_entry=entry, name=DOMAIN,
@@ -64,7 +65,9 @@ class SolisCoordinator(DataUpdateCoordinator[SolisData]):
         self.client = client
         self.station_id = str(entry.data[CONF_STATION_ID])
         self.inverter_id = str(entry.data[CONF_INVERTER_ID])
-        self.control = Controller(client, self.station_id)
+        # Real-time Control unless the owner gave an API key for the time
+        # slots (__init__.py builds that one).
+        self.control = control if control is not None else Controller(client, self.station_id)
         self.failures = 0
         # Set by entity.register_inverter before the platforms load.
         self.inverter_device_id: str | None = None

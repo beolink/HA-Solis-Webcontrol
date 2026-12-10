@@ -194,6 +194,58 @@ The EMS inverter contract is here:
   (idle, pending, ack, nak, with the reason and the last command).
 * `number.<prefix>_grid_power_limit`: kept and reported, never sent.
 
+There are two ways to the inverter, chosen under *Configure*:
+
+* **Time slots (official API)**, with a key for the official SolisCloud API.
+  The setpoint is written to the inverter's own time slot 6 and read back:
+  it reaches the inverter within a minute. The way to use when you have a
+  key.
+* **Real-time Control (web portal)**, without a key. SolisCloud delivers it
+  after 1 to 20 minutes, or not at all, with nothing in the portal to tell
+  (PROTOCOL.md). Kept for owners without a key.
+
+### Through the inverter's time slots
+
+Ask Solis for API access to your SolisCloud account, create a key in
+SolisCloud's API management, and enter its key id and secret under
+*Configure*. The key is checked by reading the inverter (it must report six
+charge and six discharge slots, TOU v2) before it is kept. It is stored in
+Home Assistant like the password and left out of diagnostics; an empty
+secret field keeps the stored one, and an empty key id forgets the key.
+
+**Slot 6 belongs to the integration** (charge slot 6 and discharge slot 6):
+keep your own slots in 1 to 5, which are never written. If slot 6 is
+switched on when control first takes over, the command is a *nak* and
+nothing is sent. While a SolisCloud strategy runs (Solis AI and the other
+strategies of the plant page write the time slots themselves) the command
+is a *nak* too: switch Solis AI off first.
+
+| Setpoint | Slot 6 |
+|---|---|
+| above 150 W | Charge slot at setpoint / battery voltage in whole amperes (1 A is about 0.4 kW at 413 V; at most the battery's charge limit), up to 100 %, grid charging (storage mode bit 5) on; the discharge slot off |
+| 1 to 149 W (EMS's 100 W hold) | Charge slot at 0 A, grid charging as you had it (not yet verified live) |
+| below 0 | Discharge slot at the setpoint in amperes, down to the inverter's over-discharge SoC; the charge slot off, grid charging as you had it |
+| 0 | Both slots off and their times 00:00-00:00, grid charging as you had it |
+
+The slot runs from the inverter's own clock a minute ago to an hour ahead
+(across midnight as night slots do; not yet verified live) and is written
+again every 40 minutes, which moves its end. Values are written current and
+SoC first, then time, then grid charging, the switch last, and everything
+written is read back: a value that reads back different is a *nak* that
+names the register. Only bit 5 of the storage mode is changed; your own
+value is kept in Home Assistant's storage and put back on every hand back.
+After an ack the battery is watched as with Real-time Control (*nak* when it
+does something else for 15 minutes).
+
+A time slot is a daily time: **a slot left switched on runs again at the
+same time the next day.** If Home Assistant stops, the slot ends within the
+hour, and the integration takes it off again (or takes it up with the
+current setpoint, if the switch is on) at its first poll after it is back.
+Switch control off before you remove the integration or delete the key;
+removing it while slot 6 is held writes a warning to the log.
+
+### Through Real-time Control
+
 The setpoint is written as the portal's **Real-time Control**, one of the
 strategies in the plant page's EMS window (Solis AI, Peak-Valley Arbitrage,
 Manual Schedule, Real-time Control). It takes an action, a power and a

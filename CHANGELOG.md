@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Battery control through the inverter's own time slot 6 with a key for the
+  official SolisCloud API (Configure: key id, secret, and the way to control).
+  Written through the data logger as Modbus and read back, it reaches the
+  inverter within a minute, where Real-time Control took 1 to 20 minutes or
+  never arrived (2026-12-09 and 10). Slots 1 to 5 are never written; slot 6
+  switched on by the owner is a nak. Grid charging (bit 5 of the storage
+  mode) is on only while charging, and the owner's value is put back. What
+  the driver holds is kept across restarts, so a slot is never left running
+  daily. Real-time Control stays for owners without a key. The key is left
+  out of diagnostics, which now redact the options too.
+
 - Battery control saves nothing while the plant is offline (portal state,
   data logger, or no reading for 20 minutes): the portal stored such saves
   and answered "Command execute fail", and a stored save could start once

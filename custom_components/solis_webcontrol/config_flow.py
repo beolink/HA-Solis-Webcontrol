@@ -4,6 +4,12 @@ The user name and password are the plant owner's SolisCloud login. The
 portal hands out no refresh token, so the password is kept in the config
 entry (Home Assistant's .storage, in plain text) to log in again when the
 session ends. README: risks.
+
+The options take an optional key for the official SolisCloud API (key id and
+secret from SolisCloud's API management), typed by the owner, for battery
+control through the inverter's time slots (slots.py). The key is checked by
+reading the inverter's slot mode before it is kept, in the entry's options
+like the password.
 """
 
 from __future__ import annotations
@@ -14,7 +20,7 @@ from typing import Any
 import voluptuous as vol
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.core import callback
-from homeassistant.helpers.aiohttp_client import async_create_clientsession
+from homeassistant.helpers.aiohttp_client import async_create_clientsession, async_get_clientsession
 from homeassistant.helpers.selector import (
     BooleanSelector,
     NumberSelector,
@@ -30,6 +36,9 @@ from homeassistant.helpers.selector import (
 from . import parse, utc_offset_h
 from .client import AuthError, PortalError, SolisWebClient
 from .const import (
+    CONF_API_KEY_ID,
+    CONF_API_SECRET,
+    CONF_CONTROL_METHOD,
     CONF_DASHBOARD,
     CONF_INVERTER_ID,
     CONF_INVERTER_SN,
@@ -42,6 +51,8 @@ from .const import (
     DEFAULT_PREFIX,
     DEFAULT_SCAN_INTERVAL_S,
     DOMAIN,
+    METHOD_REALTIME,
+    METHOD_SLOTS,
     MIN_SCAN_INTERVAL_S,
 )
 
@@ -200,11 +211,52 @@ STATS_PLACEHOLDERS = {
 }
 
 
+async def check_api_key(hass, key_id: str, secret: str, inverter_sn: str) -> tuple[str | None, str]:
+    """An error key and the API's message, or (None, "") when the key reads
+    the inverter and the inverter has six time slots (TOU v2)."""
+    from .openapi import InverterOffline, OpenApiError, SolisOpenApi
+    from .slots import TOU_MODE, TOU_V2, same
+
+    if not inverter_sn:
+        return "api_no_serial", ""
+    api = SolisOpenApi(async_get_clientsession(hass), key_id, secret, inverter_sn)
+    try:
+        mode = await api.read(TOU_MODE)
+    except InverterOffline as err:
+        return "api_offline", str(err)
+    except OpenApiError as err:
+        return "api_refused", str(err)
+    if not same(mode, TOU_V2):
+        return "api_no_tou_v2", f"cid {TOU_MODE} = {mode}"
+    return None, ""
+
+
 class SolisWebcontrolOptionsFlow(OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         entry = self.config_entry
+        errors: dict[str, str] = {}
+        api_message = ""
         if user_input is not None:
+            user_input = dict(user_input)
+            key_id = str(user_input.pop(CONF_API_KEY_ID, "") or "").strip()
+            secret = str(user_input.pop(CONF_API_SECRET, "") or "").strip()
             options = {**entry.options, **user_input}
+            if not key_id:
+                # No key: Real-time Control, and the key is forgotten.
+                options.pop(CONF_API_KEY_ID, None)
+                options.pop(CONF_API_SECRET, None)
+            else:
+                if not secret and key_id == entry.options.get(CONF_API_KEY_ID):
+                    secret = entry.options.get(CONF_API_SECRET, "")   # left empty: kept as it was
+                if not secret:
+                    errors[CONF_API_SECRET] = "api_secret_missing"
+                elif key_id != entry.options.get(CONF_API_KEY_ID) or secret != entry.options.get(CONF_API_SECRET):
+                    error, api_message = await check_api_key(self.hass, key_id, secret,
+                                                             entry.data.get(CONF_INVERTER_SN, ""))
+                    if error:
+                        errors["base"] = error
+                options[CONF_API_KEY_ID], options[CONF_API_SECRET] = key_id, secret
+        if user_input is not None and not errors:
             if entry.options.get(CONF_SEND_STATISTICS) and not options.get(CONF_SEND_STATISTICS):
                 # Switched off: the server marks the installation as stopped.
                 # Imported here: stats.py pulls in more of Home Assistant.
@@ -226,8 +278,11 @@ class SolisWebcontrolOptionsFlow(OptionsFlow):
                     dashboard.async_request(self.hass, entry.entry_id)
             return self.async_create_entry(data=options)
         cur = {**entry.data, **entry.options}
+        if user_input is not None:
+            cur.update(user_input)
         return self.async_show_form(
             step_id="init",
+            errors=errors,
             data_schema=vol.Schema({
                 vol.Required(CONF_SCAN_INTERVAL, default=int(cur.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL_S))):
                     NumberSelector(NumberSelectorConfig(min=MIN_SCAN_INTERVAL_S, max=900, step=10,
@@ -235,6 +290,13 @@ class SolisWebcontrolOptionsFlow(OptionsFlow):
                 vol.Required(CONF_DASHBOARD, default=bool(cur.get(CONF_DASHBOARD, True))): BooleanSelector(),
                 vol.Required(CONF_SEND_STATISTICS,
                              default=bool(entry.options.get(CONF_SEND_STATISTICS, False))): BooleanSelector(),
+                vol.Optional(CONF_API_KEY_ID,
+                             description={"suggested_value": entry.options.get(CONF_API_KEY_ID, "")}): str,
+                # Never shown back: left empty, the stored secret is kept.
+                vol.Optional(CONF_API_SECRET): _PASSWORD,
+                vol.Required(CONF_CONTROL_METHOD, default=cur.get(CONF_CONTROL_METHOD, METHOD_SLOTS)):
+                    SelectSelector(SelectSelectorConfig(options=[METHOD_SLOTS, METHOD_REALTIME],
+                                                        translation_key=CONF_CONTROL_METHOD)),
             }),
-            description_placeholders=STATS_PLACEHOLDERS,
+            description_placeholders={**STATS_PLACEHOLDERS, "api_message": api_message},
         )
