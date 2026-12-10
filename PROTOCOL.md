@@ -317,3 +317,19 @@ at the first reading. A discharge slot SoC of 20 (the over-discharge SoC)
 was answered without an error and kept at its old 50: a slot's SoC must lie
 above the over-discharge SoC (solis_cloud_control offers that + 1 as the
 lowest). The hand back left both slots off, 00:00-00:00, storage mode 1.
+
+Second run, 2026-12-10 (with the SoC fix):
+
+| Written | Command | Readings after |
+|---|---|---|
+| 15.15.10 | charge 2 kW, 5 A | -2 043 W (15.19), -2 082 W (15.24) |
+| 15.25.16 | discharge 1 kW, 2 A, SoC 21 (read back) | 0 W at SoC 23 (15.29, 15.34), house 3.5 kW from the grid |
+| 15.38.14 | hold, charge slot 0 A | 0 W (15.39), house 1.8 kW from the grid |
+| 15.40.23 | hand back | self-use: +1 231 W discharge (15.44) |
+
+The hold stands: the battery neither charged nor served the house, which
+self-use did before and after. The discharge slot did not discharge at
+SoC 23 % with its SoC at 21, and it kept the battery from the house as
+well. The battery reserve SoC (cid 157) is 80 here, with the reserve bit
+(636 bit 4) off; a Real-time Control discharge stood still the same way at
+45 % on 2026-12-09. Not yet tried above 80 %.
