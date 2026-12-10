@@ -235,7 +235,8 @@ is a *nak* too: switch Solis AI off first.
 | 0 | Both slots off and their times 00:00-00:00, grid charging as you had it |
 
 The slot runs from the inverter's own clock a minute ago to an hour ahead
-(across midnight as night slots do; not yet verified live) and is written
+(across midnight as night slots do; verified live on both sides of
+midnight) and is written
 again every 40 minutes, which moves its end. Values are written current and
 SoC first, then time, then grid charging, the switch last, and everything
 written is read back: a value that reads back different is a *nak* that
@@ -243,6 +244,11 @@ names the register. Only bit 5 of the storage mode is changed; your own
 value is kept in Home Assistant's storage and put back on every hand back.
 After an ack the battery is watched as with Real-time Control (*nak* when it
 does something else for 15 minutes).
+
+A discharge slot needs some room above its SoC: on the test plant it stood
+still with the battery at 23 % and the slot at 21 %, and discharged at 31 %
+with the same slot. Near the over-discharge SoC a discharge can therefore
+end in the *nak* for standing still.
 
 A time slot is a daily time: **a slot left switched on runs again at the
 same time the next day.** If Home Assistant stops, the slot ends within the

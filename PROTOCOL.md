@@ -341,3 +341,19 @@ charged at 761 to 809 W on every reading from 16.14 to 17.14, past the
 first end at 17.08. The hand back at 17.18 left both slots off,
 00:00-00:00, storage mode 1, and self-use took over (7 296 W to a 7.5 kW
 house at 17.19).
+
+Midnight and discharge, 2026-12-10 evening (charge slot 6 written directly
+through the official API, discharge through the driver):
+
+| Inverter clock | Written | Readings after |
+|---|---|---|
+| 22.14.56 | charge 12 A, slot 22:12-00:30 (now before midnight) | -5 046 W (22.19), -5 095 W (22.24) |
+| 22.23.39 | slot 23:50-22:48 (now in the part after midnight) | -5 102 W (22.29) |
+| 22.43.54 | driver: discharge 1 kW, 2 A, SoC 21, slot 22:42-23:43 | +837 W (22.49), +836 W (22.54) at SoC 31 % |
+| | driver: hand back at 22.55 | slots off, 00:00-00:00, storage mode 1 |
+
+A slot whose start is after its end runs across midnight, on either side
+of it, so the driver's night slots hold. The discharge slot that stood
+still at SoC 23 % discharged at 31 % with the same SoC of 21 and the
+battery reserve SoC (157) still at 80, untouched: the reserve was not what
+stopped it, the battery's nearness to the slot's SoC was.
