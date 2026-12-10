@@ -134,8 +134,10 @@ the card file not added, the tabs use Home Assistant's own tiles and rows,
 without the explanations.
 
 It is built again from the current entities each time the dialog is saved
-with the box ticked; what you changed by hand on its tabs is replaced then,
-tabs you added yourself are kept. Unticking it takes the plant off, and the
+with the box ticked, and when Home Assistant starts with a version of the
+integration that builds it differently (new texts, explanations or cards);
+what you changed by hand on its tabs is replaced then, tabs you added
+yourself are kept. Unticking it takes the plant off, and the
 dashboard goes with the last plant unless you added tabs of your own.
 
 **The house card** (`custom:solis-house-card`) is the integration's own: the

@@ -116,6 +116,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: SolisConfigEntry) -> boo
         # The options were just saved: built (or taken away) now that the
         # entities are what the new options make them.
         await dashboard.async_apply_pending(hass, entry.entry_id)
+        if entry.options.get(CONF_DASHBOARD):
+            # A new version that builds it differently: built again.
+            await dashboard.async_refresh_if_changed(hass)
     return True
 
 

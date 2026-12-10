@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- The dashboard is built again at start when this version builds it
+  differently: before, an update never reached it (its texts and
+  explanations are stored in it) until the options were saved. Hand edits
+  on its own tabs stay as long as the generated dashboard is the same.
+- The System tab's note that control was untested is gone, and the switch's
+  explanation describes both ways to the inverter.
+
 - Battery control through the inverter's own time slot 6 with a key for the
   official SolisCloud API (Configure: key id, secret, and the way to control).
   Written through the data logger as Modbus and read back, it reaches the

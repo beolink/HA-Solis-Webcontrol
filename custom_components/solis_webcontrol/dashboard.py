@@ -3,8 +3,11 @@
 The layout is dashboard_views.py; this file finds the entities, serves the
 house card and talks to Lovelace. A plant is on the dashboard when its entry
 has the option ticked (Configure), and the dashboard is built when that
-dialog is saved: never by itself, so what a person changed on it by hand
-stays until they ask for a new one. Removing the last plant takes the
+dialog is saved. It is also built again when the integration starts and
+would now build something else than it last did (a new version, a plant
+that gained entities): otherwise an update never reached it, explanations
+and notes included. What a person changed on its own tabs by hand stays
+until then. Removing the last plant takes the
 dashboard away again, unless a person added tabs of their own to it, which
 are kept.
 
@@ -20,6 +23,8 @@ the inverter's entities.
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 import logging
 from pathlib import Path
 from typing import Any
@@ -175,9 +180,18 @@ async def _build(hass: HomeAssistant, store: Store, plants: list[dict[str, Any]]
         dashboard = dashboards.get(views.URL_PATH)
     if dashboard is None or getattr(dashboard, "mode", None) != "storage":
         raise HomeAssistantError(f"/{views.URL_PATH} is not a dashboard that can be written to")
-    card = await async_register_card(hass)
-    config = views.build_dashboard(plants, lang, house_card=card)
+    config = await _generated(hass, plants, lang)
     await dashboard.async_save(views.merge(await _load(dashboard), config))
+    await store.async_save({**(await store.async_load() or {}), "built": _fingerprint(config)})
+
+
+async def _generated(hass: HomeAssistant, plants: list[dict[str, Any]], lang: str) -> dict[str, Any]:
+    card = await async_register_card(hass)
+    return views.build_dashboard(plants, lang, house_card=card)
+
+
+def _fingerprint(config: dict[str, Any]) -> str:
+    return hashlib.sha256(json.dumps(config, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
 async def _take_away(hass: HomeAssistant, store: Store) -> int | None:
@@ -249,6 +263,29 @@ async def async_apply_safely(hass: HomeAssistant, exclude: str | None = None) ->
         _notify(hass, f"{views.TITLE}: {err}")
     except Exception:  # noqa: BLE001 - a dashboard must never break the integration
         _LOGGER.exception("Could not build the dashboard")
+
+
+async def async_refresh_if_changed(hass: HomeAssistant) -> None:
+    """At start: build the dashboard again when the code would now build
+    something else than it last did, so an update reaches it. Nothing
+    happens when it would come out the same, so hand edits stay."""
+    try:
+        lock = hass.data.setdefault(_LOCK_KEY, asyncio.Lock())
+        async with lock:
+            store: Store = Store(hass, 1, _STORE_KEY)
+            plants = _collect(hass)
+            if not views.plants_shown(plants):
+                return
+            dashboards = _dashboards(hass)
+            if dashboards is None or dashboards.get(views.URL_PATH) is None:
+                return   # never built, or taken away by hand: only the options build it
+            config = await _generated(hass, plants, hass.config.language)
+            if (await store.async_load() or {}).get("built") == _fingerprint(config):
+                return
+            await _build(hass, store, plants, hass.config.language)
+            _LOGGER.info("Dashboard /%s built again: this version builds it differently", views.URL_PATH)
+    except Exception:  # noqa: BLE001 - a dashboard must never break the integration
+        _LOGGER.exception("Could not bring the dashboard up to date")
 
 
 def async_request(hass: HomeAssistant, entry_id: str) -> None:

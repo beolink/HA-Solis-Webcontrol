@@ -610,3 +610,37 @@ async def test_the_key_is_copied_once_from_solis_cloud_control(hass: HomeAssista
         assert await hass.config_entries.async_reload(entry.entry_id)
         await hass.async_block_till_done()
     assert entry.options["api_secret"] == "CCSECRET" and entry.runtime_data.control.method == "slots"
+
+
+async def test_the_dashboard_is_built_again_only_when_a_version_builds_it_differently(
+        hass: HomeAssistant) -> None:
+    from homeassistant.setup import async_setup_component
+
+    assert await async_setup_component(hass, "http", {})
+    assert await async_setup_component(hass, "lovelace", {})
+    entry = _entry()
+    entry.add_to_hass(hass)
+    p1, p2 = _full_patches()
+    with p1, p2:
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    lovelace = hass.data["lovelace"]
+    dashboards = lovelace.dashboards if hasattr(lovelace, "dashboards") else lovelace["dashboards"]
+    board = dashboards["solis-webcontrol"]
+    built = await board.async_load(False)
+    # A hand edit on one of its tabs, the same version: kept over a restart.
+    edited = {**built, "views": [{**built["views"][0], "title": "Mine"}, *built["views"][1:]]}
+    await board.async_save(edited)
+    with p1, p2:
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+    assert (await board.async_load(False))["views"][0]["title"] == "Mine"
+    # A version that builds it differently: built again.
+    from homeassistant.helpers.storage import Store
+
+    store = Store(hass, 1, "solis_webcontrol.dashboard")
+    await store.async_save({**(await store.async_load()), "built": "an older version"})
+    with p1, p2:
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+    assert (await board.async_load(False))["views"][0]["title"] != "Mine"
