@@ -62,6 +62,12 @@ from .const import (
 
 _PASSWORD = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 
+# Addresses go in as placeholders: hassfest wants none in the strings.
+STATS_PLACEHOLDERS = {
+    "endpoint": "stats.rnet.se",
+    "privacy_url": "https://stats.rnet.se/integritet",
+}
+
 
 def _auth_error(err: AuthError) -> str:
     from .client import VERIFICATION_CODES
@@ -81,6 +87,8 @@ class SolisWebcontrolConfigFlow(ConfigFlow, domain=DOMAIN):
         self._station: dict[str, Any] | None = None
         self._inverters: list[dict[str, Any]] = []
         self._portal_message: str = ""
+        self._title = ""
+        self._data: dict[str, Any] = {}
 
     def _new_client(self, username: str, password: str) -> SolisWebClient:
         return SolisWebClient(async_create_clientsession(self.hass), username, password,
@@ -166,17 +174,35 @@ class SolisWebcontrolConfigFlow(ConfigFlow, domain=DOMAIN):
         await self.async_set_unique_id(inverter_id)
         self._abort_if_unique_id_configured()
         station = self._station or {}
-        title = str(station.get("stationName") or inverter.get("sn") or "Solis")
-        return self.async_create_entry(
-            title=title,
-            data={
-                CONF_USERNAME: self._username,
-                CONF_PASSWORD: self._password,
-                CONF_STATION_ID: str(station.get("id")),
-                CONF_INVERTER_ID: inverter_id,
-                CONF_INVERTER_SN: str(inverter.get("sn") or ""),
-                CONF_PREFIX: self._prefix,
-            },
+        self._title = str(station.get("stationName") or inverter.get("sn") or "Solis")
+        self._data = {
+            CONF_USERNAME: self._username,
+            CONF_PASSWORD: self._password,
+            CONF_STATION_ID: str(station.get("id")),
+            CONF_INVERTER_ID: inverter_id,
+            CONF_INVERTER_SN: str(inverter.get("sn") or ""),
+            CONF_PREFIX: self._prefix,
+        }
+        return await self.async_step_statistics()
+
+    async def async_step_statistics(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Last step of every set-up: ask before anything is reported.
+
+        The box is unticked. The answer is stored in the options, where the
+        Configure dialog keeps the same setting, so it can be changed there.
+        """
+        if user_input is not None:
+            return self.async_create_entry(
+                title=self._title,
+                data=self._data,
+                options={CONF_SEND_STATISTICS: bool(user_input.get(CONF_SEND_STATISTICS, False))},
+            )
+        return self.async_show_form(
+            step_id="statistics",
+            data_schema=vol.Schema({
+                vol.Required(CONF_SEND_STATISTICS, default=False): BooleanSelector(),
+            }),
+            description_placeholders=STATS_PLACEHOLDERS,
         )
 
     async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
@@ -206,13 +232,6 @@ class SolisWebcontrolConfigFlow(ConfigFlow, domain=DOMAIN):
     @callback
     def async_get_options_flow(config_entry) -> SolisWebcontrolOptionsFlow:
         return SolisWebcontrolOptionsFlow()
-
-
-# Addresses go in as placeholders: hassfest wants none in the strings.
-STATS_PLACEHOLDERS = {
-    "endpoint": "stats.rnet.se",
-    "privacy_url": "https://stats.rnet.se/integritet",
-}
 
 
 def cloud_control_key(hass, inverter_sn: str) -> tuple[str, str] | None:
@@ -250,6 +269,9 @@ async def check_api_key(hass, key_id: str, secret: str, inverter_sn: str) -> tup
 
 class SolisWebcontrolOptionsFlow(OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        # Imported here: stats.py pulls in more of Home Assistant.
+        from .stats import stats_enabled
+
         entry = self.config_entry
         errors: dict[str, str] = {}
         api_message = ""
@@ -282,9 +304,8 @@ class SolisWebcontrolOptionsFlow(OptionsFlow):
                         errors["base"] = error
                 options[CONF_API_KEY_ID], options[CONF_API_SECRET] = key_id, secret
         if user_input is not None and not errors:
-            if entry.options.get(CONF_SEND_STATISTICS) and not options.get(CONF_SEND_STATISTICS):
+            if stats_enabled(entry) and not options.get(CONF_SEND_STATISTICS):
                 # Switched off: the server marks the installation as stopped.
-                # Imported here: stats.py pulls in more of Home Assistant.
                 from .stats import async_forget_install
 
                 await async_forget_install(self.hass, entry, DOMAIN)
@@ -318,7 +339,7 @@ class SolisWebcontrolOptionsFlow(OptionsFlow):
                                                         mode=NumberSelectorMode.BOX, unit_of_measurement="s")),
                 vol.Required(CONF_DASHBOARD, default=bool(cur.get(CONF_DASHBOARD, True))): BooleanSelector(),
                 vol.Required(CONF_SEND_STATISTICS,
-                             default=bool(entry.options.get(CONF_SEND_STATISTICS, False))): BooleanSelector(),
+                             default=stats_enabled(entry)): BooleanSelector(),
                 vol.Optional(CONF_API_KEY_ID,
                              description={"suggested_value": entry.options.get(CONF_API_KEY_ID, "")}): str,
                 # Never shown back: left empty, the stored secret is kept.

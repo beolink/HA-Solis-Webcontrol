@@ -49,8 +49,8 @@ restart Home Assistant. Or copy `custom_components/solis_webcontrol` into
 
 Add it under Settings, Devices & services, Add integration, *Solis
 Webcontrol*: the SolisCloud user name (or e-mail), the password and the entity
-prefix. With one plant and one inverter it is set up at once; otherwise you
-choose.
+prefix. With one plant and one inverter they are picked for you; otherwise
+you choose. The last step asks about the anonymous statistics (below).
 
 If the portal wants the account verified (a code by e-mail or SMS), log in
 once on www.soliscloud.com in a browser, then try again.
@@ -340,15 +340,23 @@ Every live write needs the owner's go-ahead, step by step.
 
 ## Anonymous statistics
 
-Anonymous statistics and error counts help us develop the integration
-further and fix faults faster. They are off by default. Tick *Send anonymous statistics* under Configure to send one
-report a day to stats.rnet.se: the integration's and Home Assistant's
-versions, installation type, the country and language set in Home Assistant,
-a position rounded to about 11 km, the number of entities and devices, and
-how many warnings and errors the integration logged. Never a name, an
-address, a serial number, a plant id, an entity name or a reading from the
-inverter, and the IP address is not stored. Unticking it stops the reports.
-What is collected and why: https://stats.rnet.se/integritet
+We would be glad if you tick the box. The daily report is how we see which
+versions and set-ups are actually in use and where the integration logs
+warnings and errors, so we can develop it further and find and fix faults
+faster, also the ones nobody has reported. The last step of setting up the
+integration asks, with the box unticked; change it any time under
+*Settings, Devices and services, Solis Webcontrol, Configure*
+(*Send anonymous statistics*).
+
+Ticked, it sends one report a day to stats.rnet.se: the integration's and
+Home Assistant's versions, installation type, the country and language set
+in Home Assistant, a position rounded to about 11 km, the number of entities
+and devices, and how many warnings and errors the integration logged, never
+what they said. Never a name, an address, a serial number, a plant id, an
+entity name or a reading from the inverter, and the IP address is not stored.
+Unticking it stops the reports; what was already sent stays, anonymous and
+per day, and is erased on request. What is collected and why:
+https://stats.rnet.se/integritet
 
 ## Development
 
@@ -368,6 +376,16 @@ pytest -c tests_ha/pytest.ini tests_ha
 
 The tests run on recorded portal answers (`tests/fixtures/`) with every id,
 serial number, name and address replaced.
+
+## Versions
+
+Releases are numbered by the calendar as `YY.M.N`: the year's last two
+digits, the month without a leading zero, and a running number that starts
+at 0 every month. `26.12.0` is the first release of December 2026, `26.12.1`
+the next one, and `27.1.0` the first of January 2027. The number tells when
+a release came out, not how large the change is: the changelog says what
+changed. The last version numbered the old way was 0.5.2, and HACS and Home
+Assistant rank every calendar version above it.
 
 ## License
 

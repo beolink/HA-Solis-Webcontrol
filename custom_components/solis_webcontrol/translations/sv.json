@@ -25,6 +25,13 @@
           "inverter_id": "Växelriktare"
         }
       },
+      "statistics": {
+        "title": "Anonym statistik",
+        "description": "Hjälp oss att utveckla integrationen och åtgärda fel snabbare: skicka en anonym rapport en gång per dygn till {endpoint}. Den visar vilka versioner och uppsättningar som används och hur många varningar och fel integrationen loggat, aldrig vad de sa. Den innehåller integrationens version, Home Assistant-version, installationstyp och Python-version, språket och landet du ställt in i Home Assistant, en ungefärlig plats avrundad till cirka 11 km, och antal entiteter och enheter. Rutan är tom: ingenting skickas om du inte kryssar i den, och du kan ändra det senare under Konfigurera.\n\nAldrig namn, adress, exakt position, serienummer, anläggnings- eller växelriktar-id, entitetsnamn eller mätvärden från växelriktaren, och din IP-adress sparas inte. Kryssar du ur den senare slutar rapporterna; det som redan skickats står kvar, anonymt och per dygn, och raderas på begäran. Hela listan: {privacy_url}",
+        "data": {
+          "send_statistics": "Skicka anonym statistik"
+        }
+      },
       "reauth_confirm": {
         "title": "Logga in på SolisCloud igen",
         "description": "Portalen nekade den sparade inloggningen. {portal_message}",

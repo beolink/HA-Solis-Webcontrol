@@ -25,6 +25,13 @@
           "inverter_id": "Inverter"
         }
       },
+      "statistics": {
+        "title": "Anonymous statistics",
+        "description": "Help us develop the integration and fix faults faster: send an anonymous report once a day to {endpoint}. It tells us which versions and set-ups are in use and how many warnings and errors the integration logged, never what they said. It carries the integration's version, the Home Assistant version, installation type and Python version, the language and the country you configured in Home Assistant, an approximate position rounded to about 11 km, and the number of entities and devices. The box is unticked: nothing is sent unless you tick it, and you can change it later under Configure.\n\nNever a name, an address, an exact position, a serial number, a plant or inverter id, an entity name or a reading from the inverter, and your IP address is not stored. Unticking it later stops the reports; what was already sent stays, anonymous and per day, and is erased on request. The full list: {privacy_url}",
+        "data": {
+          "send_statistics": "Send anonymous statistics"
+        }
+      },
       "reauth_confirm": {
         "title": "Log in to SolisCloud again",
         "description": "The portal refused the stored login. {portal_message}",

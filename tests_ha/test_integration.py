@@ -79,12 +79,46 @@ async def test_config_flow_creates_the_entry(hass: HomeAssistant) -> None:
         assert result["type"] is FlowResultType.FORM
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], {"username": "owner@example.com", "password": "pw", "prefix": "solis"})
+        # The last step asks about the statistics, box unticked.
+        assert result["type"] is FlowResultType.FORM
+        assert result["step_id"] == "statistics"
+        assert result["data_schema"]({})["send_statistics"] is False
+        assert result["description_placeholders"]["privacy_url"].startswith("https://")
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
         await hass.async_block_till_done()
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Test plant"
     assert result["data"]["inverter_id"] == "1000000000000000002"
     assert result["data"]["station_id"] == "1000000000000000001"
     assert result["data"]["prefix"] == "solis"
+    assert result["options"]["send_statistics"] is False
+
+
+async def test_setup_stores_the_ticked_statistics_box(hass: HomeAssistant) -> None:
+    from custom_components.solis_webcontrol.stats import stats_enabled
+
+    FakePortal.refuse_login = False
+    p1, p2 = _patches()
+    with p1, p2, patch("custom_components.solis_webcontrol.stats.async_forget_install") as forget:
+        result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"username": "owner@example.com", "password": "pw", "prefix": "solis"})
+        assert result["step_id"] == "statistics"
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"send_statistics": True})
+        await hass.async_block_till_done()
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+        entry = result["result"]
+        assert entry.options["send_statistics"] is True
+        assert stats_enabled(entry) is True
+
+        # Configure shows what the setup stored, and unticking it there tells the server.
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        assert result["data_schema"]({"scan_interval": 60})["send_statistics"] is True
+        await hass.config_entries.options.async_configure(
+            result["flow_id"], {"scan_interval": 60, "dashboard": True, "send_statistics": False})
+        await hass.async_block_till_done()
+    forget.assert_awaited_once()
+    assert stats_enabled(entry) is False
 
 
 async def test_config_flow_wrong_password(hass: HomeAssistant) -> None:

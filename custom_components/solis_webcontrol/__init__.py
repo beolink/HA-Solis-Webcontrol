@@ -90,10 +90,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: SolisConfigEntry) -> boo
         # Before the update listener is added, so this does not reload.
         hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_DASHBOARD: True})
         hass.data.setdefault(DASHBOARD_PENDING, set()).add(entry.entry_id)
-    # Anonymous daily report, off until the owner ticks it (Configure). Armed
-    # before the first call that can raise, so a plant whose portal is away
-    # still reports; stopped from async_unload_entry. What goes in it:
-    # stats.py, and the privacy page the option's text links to.
+    # Anonymous daily report, off until the owner ticks it (the last step of
+    # setup, or Configure). Armed before the first call that can raise, so a
+    # plant whose portal is away still reports; stopped from
+    # async_unload_entry. What goes in it: stats.py, and the privacy page the
+    # option's text links to.
     integration = await async_get_integration(hass, DOMAIN)
     await async_setup_stats(hass, entry, DOMAIN, str(integration.version))
     coordinator = SolisCoordinator(hass, entry, client, await _slot_control(hass, entry))

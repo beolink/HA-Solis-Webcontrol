@@ -1,46 +1,48 @@
 # Changelog
 
-## Unreleased
+## 26.12.0 (2026-12-11)
 
-- The dashboard is built again at start when this version builds it
-  differently: before, an update never reached it (its texts and
-  explanations are stored in it) until the options were saved. Hand edits
-  on its own tabs stay as long as the generated dashboard is the same.
-- The System tab's note that control was untested is gone, and the switch's
-  explanation describes both ways to the inverter.
-
-- Battery control through the inverter's own time slot 6 with a key for the
-  official SolisCloud API (Configure: key id, secret, and the way to control).
-  Written through the data logger as Modbus and read back, it reaches the
-  inverter within a minute, where Real-time Control took 1 to 20 minutes or
-  never arrived (2026-12-09 and 10). Slots 1 to 5 are never written; slot 6
+* **Battery control through the inverter's time slot 6.** With a key for the
+  official SolisCloud API (Configure: key id, secret, and the way to
+  control), a command is written to charge or discharge slot 6 through the
+  data logger and read back. It reaches the inverter within a minute, where
+  Real-time Control took 1 to 20 minutes or never arrived. Tried live:
+  charge, hold, discharge, hand back, the 40-minute renewal past a slot's
+  end, and slots across midnight. Slots 1 to 5 are never written; slot 6
   switched on by the owner is a nak. Grid charging (bit 5 of the storage
   mode) is on only while charging, and the owner's value is put back. What
   the driver holds is kept across restarts, so a slot is never left running
   daily. Real-time Control stays for owners without a key. The key is left
   out of diagnostics, which now redact the options too.
-- Configure offers to copy the key once from the Solis Cloud Control
-  integration where it has one for the same inverter. A copy, not a link:
-  nothing depends on Solis Cloud Control afterwards.
-
-- Battery control saves nothing while the plant is offline (portal state,
-  data logger, or no reading for 20 minutes): the portal stored such saves
-  and answered "Command execute fail", and a stored save could start once
-  the logger is back. The command is sent at the first poll with the plant
-  back; a hand back is still sent.
-
-- Battery control: the same action again over a running command (the
-  40-minute renewal, a new power) is stopped first and saved after 20 s.
-  SolisCloud held back a plain re-save: the renewal did nothing, the
-  command ran out at its first hour, and the held save ran after the hand
-  back, with control off (seen live on 2026-12-09).
-- After a hand back, a held-back command that runs after all is reported
-  on *last command* until its hour ends.
-- The chosen strategy is read from the strategy list where the station
-  detail no longer names one (from 2026-12-09); the reserved SoC's switch
-  goes with the reserved SoC.
-- The setup guide asks the owner to check the inverter's own settings
+* **The key can be copied once from Solis Cloud Control** where that
+  integration has one for the same inverter. A copy, not a link: nothing
+  depends on Solis Cloud Control afterwards.
+* **The dashboard follows updates.** It is built again at start when a new
+  version builds it differently; before, its stored texts and explanations
+  stayed as they were until the options were saved. Hand edits on its own
+  tabs stay as long as the generated dashboard is the same. The System
+  tab's note that control was untested is gone.
+* **Real-time Control:** nothing is saved while the plant is offline
+  (portal state, data logger, or no reading for 20 minutes), and the
+  command is sent at the first poll with the plant back. The same action
+  again over a running command (the renewal, a new power) is stopped first
+  and saved after 20 s, since SolisCloud held back a plain re-save. A
+  held-back command that runs after a hand back is reported on *last
+  command* until its hour ends.
+* The chosen strategy is read from the strategy list where the station
+  detail no longer names one; the reserved SoC's switch goes with the
+  reserved SoC.
+* The setup guide asks the owner to check the inverter's own settings
   before battery control.
+* **Setup asks about the anonymous statistics.** The last step of setting
+  up the integration asks whether to send the anonymous daily report, with
+  the box unticked. The report helps us develop the integration and find and
+  fix faults faster, so we would be glad if you tick it; it can be changed
+  any time under Configure.
+* **Calendar versions.** Releases are numbered `YY.M.N` from this one on:
+  the year, the month and a running number that starts at 0 every month
+  (see Versions in the README). HACS and Home Assistant rank it above 0.5.2,
+  the last version numbered the old way.
 
 ## 0.5.2 (2026-12-09)
 
