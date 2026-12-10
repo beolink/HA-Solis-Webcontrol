@@ -333,3 +333,11 @@ SoC 23 % with its SoC at 21, and it kept the battery from the house as
 well. The battery reserve SoC (cid 157) is 80 here, with the reserve bit
 (636 bit 4) off; a Real-time Control discharge stood still the same way at
 45 % on 2026-12-09. Not yet tried above 80 %.
+
+Renewal, 2026-12-10: charge 1 kW (2 A) written 16.09.33, slot 16:07-17:08
+by the inverter's clock. At 16.50.05, 40 minutes on, the driver wrote the
+time again: 16:47-17:48, read back on the inverter at once. The battery
+charged at 761 to 809 W on every reading from 16.14 to 17.14, past the
+first end at 17.08. The hand back at 17.18 left both slots off,
+00:00-00:00, storage mode 1, and self-use took over (7 296 W to a 7.5 kW
+house at 17.19).
