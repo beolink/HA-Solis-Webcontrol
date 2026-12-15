@@ -252,16 +252,15 @@ EXPLAIN: dict[str, Text] = {
         "charge and discharge the battery."),
     "solis_ai": Text(
         "På medan Solis AI, SolisCloud:s smarta styrning, själv planerar batteriets laddning efter "
-        "elpris, solprognos och förbrukning. Brytaren gör samma sak som av och på för smart styrning i "
-        "SolisCloud-portalen. När Realtidsstyrning är vald strategi sparar brytaren Solis AI:s regel igen, "
-        "och då väljer och startar portalen Solis AI själv. Solis AI kan inte startas medan Styrning på är på, "
-        "och kräver SolisCloud att ägaren godkänner ett avtal görs det i portalen.",
+        "elpris, solprognos och förbrukning. Av stoppar Solis AI på samma sätt som portalens egen "
+        "brytare, och växelriktaren går då i sitt eget läge. Solis AI startas i SolisCloud-appen eller "
+        "portalen: SolisClouds start startar den strategi som valdes senast, och det kan vara en sparad "
+        "realtidsstyrning i stället för Solis AI.",
         "On while Solis AI, SolisCloud's smart control, plans the battery's charging itself from prices, "
-        "the solar forecast and the consumption. The switch does what the smart control's on and off "
-        "does in the SolisCloud portal. Where Real-time Control is the chosen strategy, the switch saves "
-        "Solis AI's rule again, and the portal then chooses and starts Solis AI by itself. Solis AI cannot be started "
-        "while Control enabled is on, and should SolisCloud want the owner to accept an agreement, that "
-        "is done in the portal."),
+        "the solar forecast and the consumption. Off stops Solis AI the way the portal's own switch does, "
+        "and the inverter then runs its own mode. Solis AI is started in the SolisCloud app or portal: "
+        "SolisCloud's start starts the strategy chosen last, which may be a stored Real-time Control "
+        "rather than Solis AI."),
     "control_enabled": Text(
         "Slår på styrningen från EMS Steward. Av som standard, och då skickas ingenting till "
         "växelriktaren. På skickar integrationen det EMS ber om: med en nyckel för SolisClouds officiella "

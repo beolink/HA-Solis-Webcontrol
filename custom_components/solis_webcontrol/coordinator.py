@@ -3,7 +3,6 @@ growing pause after failures, and the battery control on top (control.py)."""
 
 from __future__ import annotations
 
-import asyncio
 import datetime as dt
 import logging
 from dataclasses import dataclass, field
@@ -15,7 +14,6 @@ from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from . import control as ctl
 from . import parse
 from .client import AuthError, PortalError, SolisTransport
 from .const import (
@@ -26,7 +24,7 @@ from .const import (
     DOMAIN,
     MAX_BACKOFF_S,
 )
-from .control import SOLIS_AI, Controller, ControlRefused, select_strategy
+from .control import SOLIS_AI, Controller
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -95,46 +93,21 @@ class SolisCoordinator(DataUpdateCoordinator[SolisData]):
         return t.strategy_running and t.strategy_template in (None, SOLIS_AI)
 
     async def async_set_solis_ai(self, running: bool) -> None:
-        """Start or stop Solis's smart control through the portal's own
-        switch. Starting it is refused while this integration's control is
-        on (the two would take the plant from each other) and where the
-        portal wants something only the owner can give there. Where this
-        Real-time Control is the plant's strategy, Solis AI's rule is saved
-        again, which chooses and starts it by itself."""
+        """Stop Solis's smart control through the portal's own switch.
+        Starting it is left to SolisCloud: the portal's start starts the
+        strategy chosen last, which on a real plant was the owner's stored
+        Real-time Control rather than Solis AI (PROTOCOL.md, 2026-12-15)."""
+        if running:
+            raise _error("solis_ai_start_in_portal")
         t = self._telemetry()
         if t is not None and t.strategy_switchable is False:
             raise _error("strategy_not_allowed")
         try:
-            if running:
-                if self.control.enabled:
-                    raise _error("control_is_on")
-                check = await self.client.strategy_check(self.station_id)
-                if check.get("popAgreement"):
-                    raise _error("strategy_agreement")
-                if str(check.get("status", "0")) != "0":
-                    raise _error("strategy_unsupported", status=str(check.get("status")))
-                if t is not None and t.strategy_template not in (None, SOLIS_AI):
-                    # Another strategy (Real-time Control) is chosen: saving
-                    # Solis AI's rule chooses it and starts it by itself, a
-                    # few seconds later. A start sent before that would start
-                    # whatever is still chosen, so none is sent then.
-                    await select_strategy(self.client, self.station_id, SOLIS_AI, t.touscd_version)
-                    await asyncio.sleep(ctl.CONFIRM_WAIT_S)
-                    station = await self.client.station_detail(self.station_id)
-                    chosen = parse._strategy_field(station, "currStrategyTemplateCode")
-                    if chosen != SOLIS_AI:
-                        raise _error("strategy_not_chosen", chosen=str(chosen))
-                    if parse.strategy_running(station):
-                        running = None   # it runs already: nothing more to send
-            if running is not None:
-                await self.client.set_strategy_running(self.station_id, running)
-            running = True if running is None else running
-        except ControlRefused as err:
-            raise _error("strategy_failed", reason=str(err)) from err
+            await self.client.set_strategy_running(self.station_id, False)
         except PortalError as err:
             raise _error("strategy_failed", reason=str(err)) from err
-        _LOGGER.info("Solis AI %s through the portal", "started" if running else "stopped")
-        self._strategy_asked = (running, dt_util.now())
+        _LOGGER.info("Solis AI stopped through the portal")
+        self._strategy_asked = (False, dt_util.now())
         self.async_update_listeners()
         await self.async_request_refresh()
 

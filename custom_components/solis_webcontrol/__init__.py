@@ -32,15 +32,14 @@ from .const import (
     CONF_API_KEY_ID,
     CONF_API_SECRET,
     CONF_CONTROL_METHOD,
-    CONF_DASHBOARD,
     CONF_INVERTER_SN,
     CONF_PASSWORD,
     CONF_USERNAME,
-    DASHBOARD_PENDING,
     DOMAIN,
     METHOD_REALTIME,
 )
 from .coordinator import SolisCoordinator
+from .dashboard import async_setup_frontend
 from .entity import register_inverter
 from .stats import async_setup_stats, async_stop_stats
 
@@ -84,12 +83,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: SolisConfigEntry) -> boo
     # Assistant's shared session.
     client = SolisWebClient(async_create_clientsession(hass), entry.data[CONF_USERNAME],
                             entry.data[CONF_PASSWORD], utc_offset_h=utc_offset_h())
-    if CONF_DASHBOARD not in entry.options:
-        # The dashboard is on until a person unticks it (Configure): a plant
-        # that never had the choice saved gets it ticked, and built below.
-        # Before the update listener is added, so this does not reload.
-        hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_DASHBOARD: True})
-        hass.data.setdefault(DASHBOARD_PENDING, set()).add(entry.entry_id)
     # Anonymous daily report, off until the owner ticks it (the last step of
     # setup, or Configure). Armed before the first call that can raise, so a
     # plant whose portal is away still reports; stopped from
@@ -106,20 +99,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: SolisConfigEntry) -> boo
     # left from before the restart is taken up or taken off.
     coordinator.control.mark_ready()
     entry.async_on_unload(entry.add_update_listener(_options_changed))
-    if entry.options.get(CONF_DASHBOARD) or entry.entry_id in hass.data.get(DASHBOARD_PENDING, ()):
-        # Imported here, so a house without the dashboard never loads it.
-        from . import dashboard
-
-        if entry.options.get(CONF_DASHBOARD):
-            # The card's file is served on every start; a newer version
-            # bumps its resource's cache-busting tag.
-            await dashboard.async_register_card(hass)
-        # The options were just saved: built (or taken away) now that the
-        # entities are what the new options make them.
-        await dashboard.async_apply_pending(hass, entry.entry_id)
-        if entry.options.get(CONF_DASHBOARD):
-            # A new version that builds it differently: built again.
-            await dashboard.async_refresh_if_changed(hass)
+    # The house card and the dashboard strategy, for a dashboard a person
+    # makes; nothing is written to Lovelace (dashboard.py).
+    await async_setup_frontend(hass)
     return True
 
 
@@ -133,14 +115,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: SolisConfigEntry) -> bo
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: SolisConfigEntry) -> None:
-    hass.data.get(DASHBOARD_PENDING, set()).discard(entry.entry_id)
     store = _slot_store(hass, entry.entry_id)
     if ((await store.async_load()) or {}).get("owned"):
         _LOGGER.warning("Removed while battery control had the inverter's time slot 6: check in SolisCloud that "
                         "charge and discharge slot 6 are off, or they run again at the same time every day")
     await store.async_remove()
-    if entry.options.get(CONF_DASHBOARD):
-        # Off the dashboard with it, and the dashboard too if it was the last.
-        from . import dashboard
-
-        await dashboard.async_apply_safely(hass, exclude=entry.entry_id)

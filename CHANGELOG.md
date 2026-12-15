@@ -1,5 +1,36 @@
 # Changelog
 
+## 26.12.1 (2026-12-15)
+
+* **No dashboard is made any more: a dashboard strategy instead.** The
+  integration no longer creates, builds or rebuilds a dashboard, and writes
+  nothing to your dashboards. A dashboard you make yourself with
+  `strategy: type: custom:solis-webcontrol` in its raw configuration shows
+  the same six tabs, drawn from the plants' entities each time it is opened;
+  nothing of it is stored, so nothing can be overwritten, and *Take control*
+  makes it an ordinary dashboard of your own (README: Dashboard). The
+  *Dashboard* box under Configure is gone. A dashboard an earlier version
+  built stays as it is, as yours, and is no longer updated.
+* **The cards load by themselves.** The house card and the values card are
+  loaded in the frontend by the integration, so no resource has to be
+  added, in YAML mode either. The README has an example for the house card
+  on a dashboard of your own.
+* **The key is no longer copied from Solis Cloud Control.** Configure only
+  takes the key you type; this integration never reads another
+  integration's settings. A key copied before stays where it is.
+* **Real-time Control sends only what it read.** The export and import
+  limits and the battery reserve's switch go back exactly as the rule has
+  them, and one the rule does not carry is left out instead of sent as off.
+  A discharge is refused (nothing sent) until the over-discharge SoC has
+  been read, and so is a command where a limit is on without its power.
+* **The Solis AI switch only stops.** Turning it on is refused with a note to
+  start Solis AI in the SolisCloud app or portal: run on a real plant,
+  SolisCloud's start started the stored Real-time Control rule instead of
+  Solis AI. Turning it off stops Solis AI as before.
+* The house card shows Solis's strategy name as text, never as markup.
+* The README lists the inverter and firmware both ways of control were run
+  on, and what each command did.
+
 ## 26.12.0 (2026-12-11)
 
 * **Battery control through the inverter's time slot 6.** With a key for the

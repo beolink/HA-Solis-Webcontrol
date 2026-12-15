@@ -1,8 +1,10 @@
 # Solis Webcontrol
 
-A Home Assistant integration that reads a Solis hybrid inverter (and, later,
-steers its battery) through the **SolisCloud web portal**, logged in with the
-plant owner's user name and password.
+A Home Assistant integration that reads a Solis hybrid inverter through the
+**SolisCloud web portal**, logged in with the plant owner's user name and
+password, and steers its battery for EMS Steward: through the official
+SolisCloud API's time slots where the owner has an API key, or the portal's
+Real-time Control otherwise (see Control below).
 
 > [!WARNING]
 > **Temporary. This uses the web portal, not an API.**
@@ -35,9 +37,10 @@ plant owner's user name and password.
   The logger itself reports about every five minutes.
 * Publishes the telemetry under the names EMS Steward reads, with a prefix of
   your choice (`solis` by default).
-* Has the EMS inverter contract's control entities, written as the portal's
-  Real-time Control, **off by default and not yet run against a real
-  inverter** (see Control below).
+* Has the EMS inverter contract's control entities, **off by default**:
+  written to the inverter's time slot 6 through the official API, or as the
+  portal's Real-time Control. Both were run on a real inverter (see *Tested
+  on* below).
 
 The details of the portal are in [PROTOCOL.md](PROTOCOL.md).
 
@@ -110,9 +113,23 @@ All are covered by the tests (`tests/test_parse.py`, `tests/test_parse_full.py`)
 
 ## Dashboard
 
-A dashboard named **Solis** appears in the sidebar when the integration is
-set up. It is on by default; untick *Dashboard* under the integration's
-Configure to take it away. It has six tabs:
+The integration makes no dashboard and writes nothing to your dashboards.
+It brings a dashboard **strategy** and its own cards; you choose whether to
+use them.
+
+**The whole dashboard**: add a dashboard (Settings, Dashboards, *Add
+dashboard*, *New dashboard from scratch*), open it, choose *Edit dashboard*
+in its menu, then *Raw configuration editor*, and replace what is there
+with:
+
+```yaml
+strategy:
+  type: custom:solis-webcontrol
+```
+
+Add `language: sv` (or `en`) under `type` to pin the language; otherwise
+it follows your profile. Each time the dashboard is opened, it is drawn
+from the plants' current entities. It has six tabs:
 
 * **Overview**: the house in cross-section, live (below), the figures right
   now and today's, and the last day's power and SoC.
@@ -129,16 +146,12 @@ means and where it comes from (SolisCloud's inverter or plant values, worked
 out by the integration, or the integration's own control), with a link to
 Home Assistant's own dialog for the entity; tapping the value opens that
 dialog too. The texts are in `explanations.py`, in Swedish and English, and
-the tests check that every entity has one. With resources kept in YAML and
-the card file not added, the tabs use Home Assistant's own tiles and rows,
-without the explanations.
+the tests check that every entity has one.
 
-It is built again from the current entities each time the dialog is saved
-with the box ticked, and when Home Assistant starts with a version of the
-integration that builds it differently (new texts, explanations or cards);
-what you changed by hand on its tabs is replaced then, tabs you added
-yourself are kept. Unticking it takes the plant off, and the
-dashboard goes with the last plant unless you added tabs of your own.
+Nothing of it is stored, so there is nothing an update could overwrite. To
+change it by hand, choose *Take control* in the dashboard's menu: Home
+Assistant then turns it into an ordinary dashboard of your own, which the
+integration never touches.
 
 **The house card** (`custom:solis-house-card`) is the integration's own: the
 house cut open from the side, each PV string a group of panels on the roof
@@ -148,11 +161,41 @@ as moving dashes, faster and brighter with the power, in the flow's
 direction; the sun and the moon follow `sun.sun`. The figures stand under the
 picture, with today's energy, Solis's strategy and a note while SolisCloud
 Dispatch runs the battery. It pauses off screen and stands still under
-*reduce motion*. The integration serves it at
-`/solis_webcontrol/solis-house-card.js` and adds it as a Lovelace resource; with
-resources kept in YAML, add that URL as a `module` resource by hand. The
-same file holds the values card (`custom:solis-values-card`) the other cards
-are.
+*reduce motion*. To put it on a dashboard of your own (prefix `solis`):
+
+```yaml
+type: custom:solis-house-card
+entities:
+  solar: sensor.solis_solar_power
+  grid: sensor.solis_grid_power
+  battery: sensor.solis_battery_power
+  house: sensor.solis_consumption_power
+  soc: sensor.solis_soc
+  strings:
+    - sensor.solis_pv1_power
+    - sensor.solis_pv2_power
+  usable: sensor.solis_battery_usable_energy
+  strategy: sensor.solis_strategy
+  dispatch: binary_sensor.solis_dispatch
+  online: binary_sensor.solis_online
+  solar_today: sensor.solis_solar_energy_today
+  import_today: sensor.solis_grid_import_today
+  export_today: sensor.solis_grid_export_today
+```
+
+Only `grid` or `solar` is needed; leave out what you do not have. The same
+file holds the values card (`custom:solis-values-card`, an explanation per
+value) that the strategy's other cards are. The integration serves the file
+at `/solis_webcontrol/solis-house-card.js` and loads it in the frontend
+itself, so no resource has to be added, in YAML mode either.
+
+**From 26.12.0 or earlier:** the integration built a dashboard named
+*Solis* then. It stays where it is, as an ordinary dashboard of yours, and
+is no longer updated. To get the strategy's instead, replace its raw
+configuration with the three lines above, or delete it under Settings,
+Dashboards. A resource `/solis_webcontrol/solis-house-card.js` the old
+version added under Settings, Dashboards, Resources is no longer needed
+and can be deleted.
 
 ### Binding in EMS Steward
 
@@ -167,19 +210,15 @@ consumption `sensor.solis_consumption_power`.
 `switch.<prefix>_solis_ai`, *Solis AI controls the inverter*, is on while
 SolisCloud's smart control (Solis AI, the strategy behind the *SolisCloud
 Dispatch* tag) is the plant's strategy and runs: it plans the battery's
-charging from prices, the solar forecast and the consumption. It does what
-the smart control's on and off does in the portal
-(`/seng/stationStrategy/runtime/switch`, PROTOCOL.md):
+charging from prices, the solar forecast and the consumption.
 
-* **Off** stops Solis AI; the inverter runs its own mode.
-* **On** asks the portal first, as its own switch does. Where SolisCloud
-  wants the owner to accept an agreement, or says the plant cannot run it,
-  the switch says so and nothing is changed; that is settled in the portal.
-  Where Real-time Control is the plant's strategy, Solis AI's rule is
-  saved again as it stands, which chooses and starts it by itself; no start
-  is sent then. If the portal has not switched a few seconds later, the
-  switch says so.
-* Solis AI refuses to start while `switch.<prefix>_control_enabled` is on.
+* **Off** stops Solis AI the way the portal's own switch does
+  (`/seng/stationStrategy/runtime/switch`, PROTOCOL.md); the inverter runs
+  its own mode.
+* **On** is refused: start Solis AI in the SolisCloud app or portal.
+  SolisCloud's start starts the strategy chosen last, and on a real plant
+  that was the owner's stored Real-time Control rule, not Solis AI
+  (PROTOCOL.md, 2026-12-15).
 * The switch is only there when the portal reports the strategy's state, and
   it refuses where the account may not control the plant or a virtual power
   plant has full control of it.
@@ -214,11 +253,6 @@ SolisCloud's API management, and enter its key id and secret under
 charge and six discharge slots, TOU v2) before it is kept. It is stored in
 Home Assistant like the password and left out of diagnostics; an empty
 secret field keeps the stored one, and an empty key id forgets the key.
-If the Solis Cloud Control integration already has a key for the same
-inverter, *Configure* offers a box that copies its key id and secret into
-this integration once. It is a copy: nothing is shared afterwards, and
-removing Solis Cloud Control or changing its key leaves the copy here as it
-is.
 
 **Slot 6 belongs to the integration** (charge slot 6 and discharge slot 6):
 keep your own slots in 1 to 5, which are never written. If slot 6 is
@@ -230,7 +264,7 @@ is a *nak* too: switch Solis AI off first.
 | Setpoint | Slot 6 |
 |---|---|
 | above 150 W | Charge slot at setpoint / battery voltage in whole amperes (1 A is about 0.4 kW at 413 V; at most the battery's charge limit), up to 100 %, grid charging (storage mode bit 5) on; the discharge slot off |
-| 1 to 149 W (EMS's 100 W hold) | Charge slot at 0 A, grid charging as you had it (not yet verified live) |
+| 1 to 149 W (EMS's 100 W hold) | Charge slot at 0 A, grid charging as you had it |
 | below 0 | Discharge slot at the setpoint in amperes, down to one above the inverter's over-discharge SoC (the lowest a slot takes); the charge slot off, grid charging as you had it |
 | 0 | Both slots off and their times 00:00-00:00, grid charging as you had it |
 
@@ -299,11 +333,15 @@ reading for 20 minutes) nothing is saved: the portal would store the
 command and could deliver it once the logger is back, after EMS has moved
 on. *Last command* says so, and the command is sent at the first poll that
 has the plant back. A hand back (0) is still sent. When the renewals stop (Home Assistant
-down, the link gone), the hour runs out by itself. The owner's export and
-import limits in the rule are sent back as they are. The rule is read from the
-portal once each time the switch goes on, and the driver refuses (nothing
-sent) where the plant's window has no Real-time Control with charge,
-discharge and standby set in power.
+down, the link gone), the hour runs out by itself: SolisCloud then stops
+Real-time Control and the inverter runs its own mode. The owner's own
+settings in the rule (the export and import limits, the battery reserve and
+its switch) are sent back exactly as they were read; one the rule does not
+carry is left out, never filled in. The command is refused (nothing sent)
+where a limit is on without its power, where a discharge is asked before
+the over-discharge SoC has been read, and where the plant's window has no
+Real-time Control with charge, discharge and standby set in power. The rule
+is read from the portal once each time the switch goes on.
 
 ### Inverter settings to check first
 
@@ -319,7 +357,8 @@ first plant, December 2026):
   stands still.
 * **Battery reserve and over-discharge SoC.** The battery does not
   discharge below them; a discharge asked below a reserve stands still.
-  The driver sends the reserve's switch as the battery settings have it.
+  Real-time Control sends the reserve's switch as the rule or the battery
+  settings have it, and leaves it out where neither says.
 * **No virtual power plant.** A plant that has joined one (SolisCloud
   Dispatch) is steered by the portal, which refuses Real-time Control.
 * **Solis AI and scheduled strategies.** A save of Real-time Control
@@ -330,13 +369,47 @@ first plant, December 2026):
 The battery check reports a command the battery does not follow (standing
 still for 15 minutes) as *nak*, whichever of these is the cause.
 
-**Not proven on a real plant yet.** Open questions:
+### Tested on
 
-1. What the plant does when an hour runs out without a renewal.
-2. How fast the inverter follows a save; the portal's detail is a poll of
-   the logger, about every five minutes.
+Both ways were run on one plant: a **Solis S6-EH3P12K-H-EU(21A)** hybrid
+inverter, firmware **220016-040005** (HMI 2204, DSP 1605), with its data
+logger reporting to SolisCloud, in December 2026. Powers are the portal's
+readings, which come about every five minutes.
 
-Every live write needs the owner's go-ahead, step by step.
+**Time slots (official API)**, 2026-12-10:
+
+| Command | What the battery did |
+|---|---|
+| Charge 2 kW (5 A) | −2 043 W and −2 082 W at the first two readings |
+| Charge 1 kW (2 A) | about −800 W at the first reading |
+| Hold (charge slot at 0 A) | 0 W; the house was fed from the grid |
+| Discharge 1 kW (2 A, slot SoC 21 %) | +837 W at SoC 31 %; 0 W at SoC 23 %, too near the slot's SoC |
+| Hand back | both slots off, 00:00-00:00, storage mode 1; self-use from the next reading |
+| Renewal after 40 minutes | the slot's end moved, read back at once; charging went on past the first end |
+| A slot across midnight (written in the driver's form through the same API) | charged on both sides of midnight |
+
+Since 2026-12-11 EMS Steward steers the plant this way; its first command,
+charge 3 kW, read −2.9 kW within five minutes.
+
+**Real-time Control (web portal)**, 2026-12-04 to 2026-12-10:
+
+| Command | What the battery did |
+|---|---|
+| Standby (EMS's 100 W hold) | 0 W, from 3 to 15 minutes after the save |
+| Discharge 1 kW | exactly 1 kW from the next reading; once it stood still for 20 minutes (*nak*) |
+| Charge 1 kW | about −930 W within 1.5 minutes; once it stood still for 25 minutes (*nak*) |
+| Hand back (0) | the strategy stopped; self-use within minutes |
+| Renewal (stopped and saved again) | delivered after 15 to 20 minutes |
+| An hour run out without a renewal (Standby, saved from the portal's own window) | SolisCloud stopped Real-time Control by itself, with no strategy chosen; the inverter ran its own mode |
+
+**The Solis AI switch**, 2026-12-15: *off* stopped the running strategy
+within seconds. *On* (the portal's start) started Real-time Control with its
+stored charge rule instead of Solis AI, so the switch no longer starts
+anything.
+
+SolisCloud delivered a Real-time Control save after 1 to 20 minutes, or not
+at all; time slots reached the inverter within a minute. The details and
+every run are in [PROTOCOL.md](PROTOCOL.md).
 
 ## Anonymous statistics
 

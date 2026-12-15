@@ -1,8 +1,7 @@
 """Two switches. The control switch is the EMS contract's gate: off (the
 default), nothing is built or sent to the inverter; turning it off clears the
-driver's slot. "Solis AI controls the inverter" is Solis's own smart control,
-switched through the portal; it has to be off before the control switch can
-be turned on, as the two would write the battery's schedule in turn."""
+driver's slot. "Solis AI controls the inverter" shows Solis's own smart
+control and stops it through the portal; it is started in SolisCloud."""
 
 from __future__ import annotations
 
@@ -59,8 +58,9 @@ class ControlSwitch(SolisEntity, SwitchEntity, RestoreEntity):
 
 class SolisAISwitch(SolisEntity, SwitchEntity):
     """On while Solis AI (SolisCloud's smart control, also called Dispatch)
-    plans and writes the battery's charging. Switched in the portal's own
-    way; what it was set to is the portal's to say, so nothing is restored."""
+    plans and writes the battery's charging. Turning it off stops it in the
+    portal's own way; turning it on is refused with a pointer to SolisCloud.
+    What it is set to is the portal's to say, so nothing is restored."""
 
     _attr_icon = "mdi:robot-outline"
 

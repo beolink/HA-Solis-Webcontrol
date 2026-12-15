@@ -29,7 +29,7 @@ charge a hold) becomes:
 * below ``HOLD_BELOW_W``, EMS's 100 W token among them: A003 Standby, the
   battery neither charges nor discharges;
 * − W: A002 Discharge at |W| in kW, down to the owner's over-discharge SoC
-  (within the plant's limits);
+  (within the plant's limits); refused while that SoC has not been read;
 * 0: the portal's smart control is switched off, and the inverter runs its
   own mode (self-consumption) again.
 
@@ -80,6 +80,10 @@ TAKEN_OVER = ("SolisCloud's strategy is now {template}, not Real-time Control: s
               "plant over (the owner in the app, Solis AI); the command is saved again at its renewal")
 STOPPED = ("Real-time Control stopped (chosen: {template}): the command ran out or was stopped in "
            "SolisCloud; it is saved again at its renewal")
+NO_FLOOR = ("the over-discharge SoC could not be read, so there is no SoC to discharge down to; "
+            "nothing was sent")
+NO_LIMIT_POWER = ("the plant's {which} limit is on, but the rule does not carry its power, so the limit cannot "
+                  "be saved back as it is; nothing was sent")
 NOT_DOING = ("Real-time Control runs, but the battery does not do it: asked to {action}, measured {measured} "
              "for {minutes} min")
 #: How long after a save the plant is first asked, and how long it has to
@@ -186,10 +190,12 @@ def target_for(setpoint_w: float, *, limits: dict[str, Any], floor_soc: float | 
         high = _limit(limits, "upperChargePower", "maxRatedChargePower")
         soc = _clamp(FULL_SOC, _limit(limits, "lowerChargeSoc"), _limit(limits, "upperChargeSoc"))
     else:
+        if floor_soc is None:
+            # Never a made-up floor: a discharge needs the owner's own.
+            raise ControlRefused(NO_FLOOR)
         low = _limit(limits, "lowerDischargePower", "minDischargePower")
         high = _limit(limits, "upperDischargePower", "maxRatedDischargePower")
-        floor = floor_soc if floor_soc is not None else 0.0
-        soc = _clamp(floor, _limit(limits, "lowerDischargeSoc"), _limit(limits, "upperDischargeSoc"))
+        soc = _clamp(floor_soc, _limit(limits, "lowerDischargeSoc"), _limit(limits, "upperDischargeSoc"))
     kw = round(_clamp(abs(setpoint_w) / 1000, low if low is not None else 0.1, high), 1)
     return Target("charge" if charge else "discharge", kw, round(soc), setpoint_w)
 
@@ -235,25 +241,24 @@ async def strategy_rule(client: SolisTransport, station_id: str, template: str, 
     return rule
 
 
-async def select_strategy(client: SolisTransport, station_id: str, template: str, touscd_version: Any) -> None:
-    """Make the strategy from ``template`` the plant's current one again, by
-    saving its rule as it stands (Solis AI after Real-time Control)."""
-    rule = await strategy_rule(client, station_id, template, touscd_version)
-    await client.save_rule(station_id, strategy_body(rule, template, touscd_version=touscd_version))
-
-
 def rule_body(rule: dict[str, Any], target: Target, *, touscd_version: Any) -> dict[str, Any]:
     """The rule as the window saves it: what the portal gave, the strategy's
-    keys, and the real-time form's fields for ``target``. The owner's export
-    and import limits are kept as the rule has them."""
+    keys, and the real-time form's fields for ``target``.
+
+    The owner's own settings in the rule (the export and import limits, the
+    reserved SoC and its switch) go back exactly as they were read. One the
+    rule does not carry is left out, never filled in, so a save cannot turn
+    off a limit or a reserve the owner has on. Raises ControlRefused when a
+    limit is on but its power is missing: it could not be saved back as it
+    is."""
     if target.action == "return":
         raise ValueError("a hand-back is not a rule")
     energy = rule.get("noRuleEnergySetting") if isinstance(rule.get("noRuleEnergySetting"), dict) else {}
 
-    def kept(key: str, default: Any = "") -> Any:
+    def kept(key: str) -> Any:
         value = rule.get(key)
         if value is None:
-            value = energy.get(key, default)
+            value = energy.get(key)
         return value
 
     body = strategy_body(rule, REALTIME, touscd_version=touscd_version)
@@ -264,24 +269,29 @@ def rule_body(rule: dict[str, Any], target: Target, *, touscd_version: Any) -> d
         "soc": target.soc if target.soc is not None else "",
         "durationHour": DURATION_H,
         "allowGridCharge": 1 if target.action == "charge" else 0,
-        "sendEnergyPowerLimitSwitch": kept("sendEnergyPowerLimitSwitch", 0),
-        "sendEnergyKiloPower": kept("sendEnergyKiloPower"),
-        "takeEnergyPowerLimitSwitch": kept("takeEnergyPowerLimitSwitch", 0),
-        "takeEnergyKiloPower": kept("takeEnergyKiloPower"),
     })
-    protect = kept("minDischargeProtectionSoc", None)
+    for which, switch_key, power_key in (("export", "sendEnergyPowerLimitSwitch", "sendEnergyKiloPower"),
+                                         ("import", "takeEnergyPowerLimitSwitch", "takeEnergyKiloPower")):
+        switch, power = kept(switch_key), kept(power_key)
+        if switch is not None:
+            body[switch_key] = switch
+        if power is not None:
+            body[power_key] = power
+        if switch == 1 and power is None:
+            raise ControlRefused(NO_LIMIT_POWER.format(which=which))
+    protect = kept("minDischargeProtectionSoc")
     if protect is not None:   # the window asks it only for its A016 action
         body["minDischargeProtectionSoc"] = protect
-        # The reserved SoC only holds when its switch is on. The real-time
-        # rule carries the level without the switch, and a discharge saved
-        # that way stood still at 45 % with the level at 80 (2026-12-09), so
-        # the switch goes along as the battery settings have it: off unless
-        # the owner turned it on.
+        # The reserved SoC holds only while its switch is on. The real-time
+        # rule can carry the level without the switch, so the switch is
+        # taken from the battery settings where the rule lacks it, and left
+        # out where neither has it: SolisCloud keeps it as the owner set it.
         battery = rule.get("batteryControlProperties") if isinstance(rule.get("batteryControlProperties"), dict) else {}
         switch = rule.get("dischargeProtectionSocRegSwitch")
         if switch is None:
             switch = battery.get("dischargeProtectionSocRegSwitch")
-        body["dischargeProtectionSocRegSwitch"] = 1 if switch == 1 else 0
+        if switch is not None:
+            body["dischargeProtectionSocRegSwitch"] = switch
     return body
 
 

@@ -125,8 +125,8 @@ The state is `smartEnergyConfig.strategyStatus` in the station detail (1
 running), with `currStrategyName` / `currStrategyTemplateCode` (ST001 = Solis
 AI, the same code as the inverter's *SolisCloud Dispatch* tag). The page
 refuses the switch where the station's `control` is not 1 (no rights) or
-`isJoined` is true (a virtual power plant's full control). Not yet switched
-on a real plant.
+`isJoined` is true (a virtual power plant's full control). Switched on a
+real plant on 2026-12-15: the start does not choose Solis AI (below).
 
 ### The EMS window's strategies (read 2026-12-04, not yet written; the control uses Real-time Control)
 
@@ -357,3 +357,30 @@ of it, so the driver's night slots hold. The discharge slot that stood
 still at SoC 23 % discharged at 31 % with the same SoC of 21 and the
 battery reserve SoC (157) still at 80, untouched: the reserve was not what
 stopped it, the battery's nearness to the slot's SoC was.
+
+## The smart-control switch on a plant that names no strategy (2026-12-15)
+
+The first live run of the Solis AI switch, through the driver (26.12.0),
+with EMS read-only and battery control off (slot 6 handed back 08.44.59).
+Before it, the station detail named no strategy (`strategyStatus` 0, no
+`currStrategyCode`, `currStrategyTemplateCode` or `touscdStrategyTemplate`)
+and every strategy in the list had `status` 0. Real-time Control's stored
+rule was still the last one saved on 2026-12-10: A001 charge 2 kW, SoC 100,
+grid charging allowed.
+
+| Time | Sent | What the portal said |
+|---|---|---|
+| 08.45.06 | Solis AI on while control was on | refused by the driver, nothing sent |
+| 08.45.25 | Solis AI on: `/seng/stationStrategies` (status 0, no agreement), then `runtime/switch` 1 | the list marked **Real-time Control** chosen (`status` 1), its rule re-timed to 08:45-09:45 with `status` 1: the stored charge, not Solis AI |
+| 08.45.53 | Solis AI off: `runtime/switch` 0 | Real-time Control `status` 0 again, rule `status` 0, `strategyStatus` 0 |
+
+So `runtime/switch` 1 starts the strategy chosen last (here Real-time
+Control, from the slot-control tests), with its stored rule moved to the
+present hour, and not Solis AI, even though the station detail names none.
+The start says nothing of which strategy it starts, so a start sent for
+Solis AI may start the owner's stored Real-time Control instead.
+`runtime/switch` 0 stopped the strategy within seconds; the start had not
+reached the inverter (battery 0 W and storage mode 1 at the 08.47, 08.52
+readings). Control and EMS were turned back on at 08.53 and 08.54, and the
+driver's hold took slot 6 again at once (ack).
+

@@ -69,19 +69,11 @@ def test_two_plants_are_told_apart() -> None:
     assert "Today, A" in headings and "Today, B" in headings
 
 
-def test_merge_keeps_tabs_of_ones_own() -> None:
-    own = {"title": "Mine", "views": [{"path": "notes", "title": "Notes"}, {"path": "overview", "title": "old"}]}
-    merged = views.merge(own, views.build_dashboard([_plant(ALL)], "en"))
-    paths = [v["path"] for v in merged["views"]]
-    assert paths[-1] == "notes" and paths.count("overview") == 1 and merged["title"] == "Mine"
-    assert [v["path"] for v in views.without_own(merged)["views"]] == ["notes"]
-
-
-def test_nothing_to_show() -> None:
-    assert views.plants_shown([{"name": "x", "entities": {}}]) == 0
-    assert views.build_dashboard([], "en")["views"] == []
-    assert "removed" in views.notification_text("en", 0)
-    assert "1 anläggning" in views.notification_text("sv", 1)
+def test_nothing_to_show_is_one_note() -> None:
+    for plants in ([], [{"name": "x", "entities": {}}]):
+        d = views.build_dashboard(plants, "en")
+        assert [v["cards"][0]["content"] for v in d["views"]] == ["No Solis Webcontrol plant is set up yet."]
+    assert "Ingen anläggning" in views.build_dashboard([], "sv")["views"][0]["cards"][0]["content"]
 
 
 def _values_cards(d):

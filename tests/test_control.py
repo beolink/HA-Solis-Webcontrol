@@ -129,17 +129,46 @@ def test_the_body_is_the_rule_with_the_forms_fields() -> None:
         ctl.rule_body(RULE, ctl.target_for(0, limits=LIMITS, floor_soc=30), touscd_version=3)
 
 
-def test_the_reserved_soc_goes_with_its_switch_off() -> None:
+def test_the_reserved_soc_goes_with_its_switch_as_read() -> None:
     rule = {**RULE, "minDischargeProtectionSoc": 80,
             "batteryControlProperties": {"minDischargeProtectionSoc": 80, "dischargeProtectionSocRegSwitch": 0}}
     body = ctl.rule_body(rule, ctl.target_for(-1000, limits=LIMITS, floor_soc=20), touscd_version=2)
     assert (body["minDischargeProtectionSoc"], body["dischargeProtectionSocRegSwitch"]) == (80, 0)
-    bare = ctl.rule_body({**RULE, "minDischargeProtectionSoc": 80},
-                         ctl.target_for(-1000, limits=LIMITS, floor_soc=20), touscd_version=2)
-    assert bare["dischargeProtectionSocRegSwitch"] == 0
     on = ctl.rule_body({**rule, "dischargeProtectionSocRegSwitch": 1},
                        ctl.target_for(-1000, limits=LIMITS, floor_soc=20), touscd_version=2)
     assert on["dischargeProtectionSocRegSwitch"] == 1
+    # Neither the rule nor the battery settings say: left out, never sent as off.
+    bare = ctl.rule_body({**RULE, "minDischargeProtectionSoc": 80},
+                         ctl.target_for(-1000, limits=LIMITS, floor_soc=20), touscd_version=2)
+    assert bare["minDischargeProtectionSoc"] == 80 and "dischargeProtectionSocRegSwitch" not in bare
+
+
+def test_a_limit_the_rule_lacks_is_left_out_and_never_sent_as_off() -> None:
+    # The recorded rule has the export limit and no import limit at all.
+    assert "takeEnergyPowerLimitSwitch" not in RULE["noRuleEnergySetting"]
+    for setpoint in (5000, 100, -2500):
+        body = ctl.rule_body(RULE, ctl.target_for(setpoint, limits=LIMITS, floor_soc=30), touscd_version=3)
+        assert (body["sendEnergyPowerLimitSwitch"], body["sendEnergyKiloPower"]) == (1, 17.0)
+        assert "takeEnergyPowerLimitSwitch" not in body and "takeEnergyKiloPower" not in body
+    off = {**RULE, "noRuleEnergySetting": {"sendEnergyPowerLimitSwitch": 0, "takeEnergyPowerLimitSwitch": 0}}
+    body = ctl.rule_body(off, ctl.target_for(5000, limits=LIMITS, floor_soc=30), touscd_version=3)
+    assert (body["sendEnergyPowerLimitSwitch"], body["takeEnergyPowerLimitSwitch"]) == (0, 0)
+    assert "sendEnergyKiloPower" not in body and "takeEnergyKiloPower" not in body
+
+
+def test_a_limit_that_is_on_without_its_power_refuses_the_command() -> None:
+    rule = {**RULE, "noRuleEnergySetting": {"takeEnergyPowerLimitSwitch": 1}}
+    with pytest.raises(ctl.ControlRefused, match="import limit is on"):
+        ctl.rule_body(rule, ctl.target_for(5000, limits=LIMITS, floor_soc=30), touscd_version=3)
+
+
+def test_a_discharge_without_the_over_discharge_soc_is_refused() -> None:
+    with pytest.raises(ctl.ControlRefused, match="over-discharge SoC could not be read"):
+        ctl.target_for(-2500, limits=LIMITS, floor_soc=None)
+    # A charge, a hold and a hand-back do not need it.
+    assert ctl.target_for(3000, limits=LIMITS, floor_soc=None).action == "charge"
+    assert ctl.target_for(100, limits=LIMITS, floor_soc=None).action == "hold"
+    assert ctl.target_for(0, limits=LIMITS, floor_soc=None).action == "return"
 
 
 def test_within_the_rules_hour() -> None:
@@ -179,6 +208,13 @@ async def test_with_the_switch_off_nothing_is_read_or_sent() -> None:
     await c.write(-3000, telemetry=telemetry(), now=NOW)
     assert client.calls == []
     assert c.result == "idle" and c.reason == ctl.CONTROL_OFF
+
+
+async def test_a_discharge_without_a_floor_is_a_nak_and_nothing_is_sent() -> None:
+    c, client = controller()
+    await c.write(-3000, telemetry=telemetry(overdischarge_soc=None), now=NOW)
+    assert client.sent() == []
+    assert c.result == "nak" and c.reason == ctl.NO_FLOOR
 
 
 async def test_a_setpoint_is_saved_once_and_not_again_within_the_deadband() -> None:
@@ -377,15 +413,6 @@ async def test_a_refusal_is_a_nak_and_the_next_setpoint_tries_again() -> None:
     client.refuse = None
     await c.write(-2000, telemetry=telemetry(), now=NOW + dt.timedelta(seconds=10))
     assert c.result == "ack"
-
-
-async def test_choosing_solis_ai_again_saves_its_rule_as_it_stands() -> None:
-    client = FakeClient(rule={"strategyCode": "S001", "x": 1, "stationGridValidation": {"a": 1}})
-    await ctl.select_strategy(client, "1", ctl.SOLIS_AI, 3)
-    body = client.calls[-1][1]
-    assert client.calls[-1][0] == "save"
-    assert body["strategyTemplateCode"] == "ST001" and body["strategyCode"] == "S001" and body["x"] == 1
-    assert body["touscdSwitch"] == 1 and body["touscdVersion"] == 3
 
 
 # --- the watch over a confirmed command (0.5.0) ------------------------------

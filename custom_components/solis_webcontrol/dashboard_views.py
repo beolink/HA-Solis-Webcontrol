@@ -1,8 +1,10 @@
 """Layout of the Solis dashboard, built from a plain description of the plants.
 
 Free of Home Assistant on purpose, so the layout is tested without an
-installation (tests/test_dashboard.py). dashboard.py looks the entities up
-and hands this module one dict per plant:
+installation (tests/test_dashboard.py). It is what the dashboard strategy
+``custom:solis-webcontrol`` draws (www/solis-house-card.js): dashboard.py
+looks the entities up, hands this module one dict per plant, and returns
+the result over its websocket command. Nothing of it is stored.
 
     {"name": str, "entities": {key: entity_id}, "names": {key: name a person gave}}
 
@@ -17,11 +19,10 @@ year and in total; the grid per phase; the PV inputs; the battery; and the
 system: model, serial numbers and firmware of the inverter, the battery and
 the data logger, the inverter's status and the control.
 
-With the integration's card file in place (www/solis-house-card.js) every
-value is shown by its values card, with a blue "i" after the name that opens
-what the value means and where it comes from (explanations.py). Without it,
-on a YAML-mode dashboard, the same values are Home Assistant's own tiles and
-entity rows, without the explanations.
+Every value is shown by the integration's values card, with a blue "i"
+after the name that opens what the value means and where it comes from
+(explanations.py). ``house_card=False`` gives Home Assistant's own tiles and
+entity rows instead, without the explanations.
 """
 
 from __future__ import annotations
@@ -31,7 +32,6 @@ from typing import Any
 
 from . import explanations
 
-URL_PATH = "solis-webcontrol"   # Lovelace wants a hyphen in a dashboard's path
 TITLE = "Solis"
 ICON = "mdi:solar-power-variant"
 CARD_TYPE = "custom:solis-house-card"
@@ -43,9 +43,6 @@ GRID_PATH = "grid"
 SOLAR_PATH = "solar"
 BATTERY_PATH = "battery"
 SYSTEM_PATH = "system"
-#: The tabs this module owns. Building again replaces them and keeps every
-#: other tab a person added by hand.
-OWN_PATHS = frozenset({OVERVIEW_PATH, ENERGY_PATH, GRID_PATH, SOLAR_PATH, BATTERY_PATH, SYSTEM_PATH})
 
 PHASES = ("l1", "l2", "l3")
 PERIODS = ("today", "month", "year", "total")
@@ -61,6 +58,7 @@ TEXT = {
         "devices": "Enheterna", "status": "Status", "control": "Styrning",
         "inverter": "Växelriktare", "battery_dev": "Batteri", "logger": "Datalogger", "model": "Modell",
         "model_id": "Modellkod", "serial": "Serienummer", "firmware": "Firmware", "maker": "Tillverkare",
+        "none": "Ingen anläggning från Solis Webcontrol är uppsatt ännu.",
     },
     "en": {
         "lang": "en", "explain": "Explanation", "more_info": "More info",
@@ -72,6 +70,7 @@ TEXT = {
         "devices": "The devices", "status": "Status", "control": "Control",
         "inverter": "Inverter", "battery_dev": "Battery", "logger": "Data logger", "model": "Model",
         "model_id": "Model code", "serial": "Serial number", "firmware": "Firmware", "maker": "Manufacturer",
+        "none": "No Solis Webcontrol plant is set up yet.",
     },
 }
 
@@ -340,7 +339,8 @@ _TABS = (
 
 def build_dashboard(plants: Iterable[Mapping[str, Any]], lang: str | None,
                     house_card: bool = True) -> dict[str, Any]:
-    """The whole dashboard, each tab only when there is something on it."""
+    """The whole dashboard, each tab only when there is something on it, and
+    one note when no plant has anything to show."""
     named = _named(plants)
     text = TEXT[language(lang)]
     several = len(named) > 1
@@ -350,45 +350,6 @@ def build_dashboard(plants: Iterable[Mapping[str, Any]], lang: str | None,
         if sections:
             views.append({"title": text[key], "path": path, "icon": icon, "type": "sections",
                           "max_columns": columns, "sections": sections})
+    if not views:
+        views.append({"title": TITLE, "path": OVERVIEW_PATH, "cards": [{"type": "markdown", "content": text["none"]}]})
     return {"title": TITLE, "views": views}
-
-
-def plants_shown(plants: Iterable[Mapping[str, Any]]) -> int:
-    return len(_named(plants))
-
-
-def merge(existing: Mapping[str, Any] | None, generated: Mapping[str, Any]) -> dict[str, Any]:
-    """Put the generated tabs first and keep everything else a person added."""
-    config: dict[str, Any] = {}
-    kept: list[Any] = []
-    if isinstance(existing, Mapping):
-        # A strategy would make Lovelace pass over the tabs written here.
-        config = {k: v for k, v in existing.items() if k not in ("views", "strategy")}
-        old = existing.get("views")
-        kept = [v for v in (old if isinstance(old, list) else [])
-                if not (isinstance(v, Mapping) and v.get("path") in OWN_PATHS)]
-    config.setdefault("title", generated.get("title", TITLE))
-    config["views"] = list(generated.get("views") or []) + kept
-    return config
-
-
-def without_own(existing: Mapping[str, Any] | None) -> dict[str, Any]:
-    return merge(existing, {"title": TITLE, "views": []})
-
-
-def notification_text(lang: str | None, plants: int, kept_tabs: int = 0) -> str:
-    swedish = language(lang) == "sv"
-    if plants:
-        if swedish:
-            what = "1 anläggning" if plants == 1 else f"{plants} anläggningar"
-            return f"Dashboarden {TITLE} visar nu {what}. [Öppna den](/{URL_PATH})"
-        what = "1 plant" if plants == 1 else f"{plants} plants"
-        return f"The {TITLE} dashboard now shows {what}. [Open it](/{URL_PATH})"
-    if kept_tabs:
-        if swedish:
-            return (f"Anläggningarna är borttagna från dashboarden {TITLE}. Dina egna flikar står kvar. "
-                    f"[Öppna den](/{URL_PATH})")
-        return f"The plants are off the {TITLE} dashboard. The tabs you added are still there. [Open it](/{URL_PATH})"
-    if swedish:
-        return f"Dashboarden {TITLE} är borttagen."
-    return f"The {TITLE} dashboard is removed."

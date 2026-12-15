@@ -17,10 +17,6 @@ CONF_SCAN_INTERVAL = "scan_interval"
 CONF_API_KEY_ID = "api_key_id"
 CONF_API_SECRET = "api_secret"
 CONF_CONTROL_METHOD = "control_method"
-# A box in Configure, never stored: copies the key once from the Solis Cloud
-# Control integration (another integration for the same official API).
-CONF_COPY_CLOUD_CONTROL_KEY = "copy_cloud_control_key"
-CLOUD_CONTROL_DOMAIN = "solis_cloud_control"
 METHOD_SLOTS = "slots"          # the inverter's slot 6 through the official API (slots.py)
 METHOD_REALTIME = "realtime"    # the portal's Real-time Control (control.py)
 
@@ -51,13 +47,9 @@ DEADBAND_W = 200        # a new setpoint closer than this to the standing one is
 HOLD_BELOW_W = 150      # a charge below this is a hold (EMS's 100 W token): Standby
 RATED_FALLBACK_W = 12000
 
-# The dashboard (dashboard.py): on by default, built at the first set-up and
-# whenever the option is saved ticked; unticking it takes the plant off.
-NAME = "Solis Webcontrol"
-CONF_DASHBOARD = "dashboard"
 # Must match OPTION_KEY in stats.py; here so config_flow need not import it.
 CONF_SEND_STATISTICS = "send_statistics"
-DASHBOARD_PENDING = f"{DOMAIN}_dashboard_pending"
-# The house card (www/solis-house-card.js), served by the integration.
+# The house card and the dashboard strategy (www/solis-house-card.js), served
+# by the integration and loaded in the frontend (dashboard.py).
 CARD_URL = f"/{DOMAIN}/solis-house-card.js"
 CARD_FILE = "solis-house-card.js"

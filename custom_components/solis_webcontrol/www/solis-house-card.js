@@ -1,8 +1,9 @@
 /* Solis house card: the plant in cross-section, live.
  *
  * Served by Solis Webcontrol at /solis_webcontrol/solis-house-card.js and
- * added to Lovelace as a module resource when the integration's dashboard
- * is switched on. The dashboard puts it first on its overview tab:
+ * loaded in the frontend by the integration (frontend.add_extra_js_url), so
+ * no resource has to be added. The dashboard strategy below puts it first on
+ * its overview tab; on a dashboard of your own:
  *
  *   type: custom:solis-house-card
  *   title: Huset just nu          # optional
@@ -34,7 +35,7 @@
  * The pure helpers (flows, fmt*, sunPlace, levelColour, shortName) are
  * exported for the tests when the file runs in node.
  *
- * The same file holds the values card the dashboard's other cards are:
+ * The same file holds the values card the strategy's other cards are:
  *
  *   type: custom:solis-values-card
  *   layout: grid | list            # big figures in tiles, or rows
@@ -52,11 +53,24 @@
  * that dialog too. The "i" is a button with aria-expanded and
  * aria-controls, named after the value it explains. Every string goes in
  * as text, never as HTML.
+ *
+ * And the dashboard strategy, for a dashboard you make yourself (Settings,
+ * Dashboards, then the raw configuration editor):
+ *
+ *   strategy:
+ *     type: custom:solis-webcontrol
+ *     language: sv                  # optional: pins the language
+ *
+ * Each time the dashboard is opened it asks the integration for the plants'
+ * tabs (websocket solis_webcontrol/dashboard) and draws them. Nothing is
+ * stored, so nothing can be overwritten; "Take control" in the dashboard's
+ * menu turns it into an ordinary dashboard of your own.
  */
 
 const TYPE = "solis-house-card";
 const VALUES_TYPE = "solis-values-card";
-const VERSION = "0.4.2";
+const STRATEGY_TAG = "ll-strategy-dashboard-solis-webcontrol";
+const VERSION = "0.5.0";
 
 const TEXT = {
   sv: {
@@ -81,6 +95,12 @@ const TEXT = {
 
 const DEAD_W = 30;          // below this a flow is drawn as none
 const REF_W = 6000;         // a flow this large runs at full brightness
+
+/* Text from outside the card (a state from the portal, a title from the
+ * configuration) as HTML text: never markup. */
+function esc(value) {
+  return String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
 
 function num(st) {
   if (!st || st.state === undefined || st.state === null) return null;
@@ -441,7 +461,7 @@ class SolisHouseCard extends Base {
     this._stop();
     const lang = this._lang();
     const dark = !!(this._hass.themes && this._hass.themes.darkMode);
-    const title = this._config.title ? `<div class="head">${String(this._config.title).replace(/</g, "&lt;")}</div>` : "";
+    const title = this._config.title ? `<div class="head">${esc(this._config.title)}</div>` : "";
     this.shadowRoot.innerHTML = `<style>${STYLE}</style><ha-card>${title}<div class="scene"></div><div class="chips"></div><div class="foot"></div></ha-card>`;
     const scene = this.shadowRoot.querySelector(".scene");
     this._built = build(scene, { dark, lang, strings: (this._config.entities.strings || []).length });
@@ -509,7 +529,7 @@ class SolisHouseCard extends Base {
     if (v.importToday !== null || v.exportToday !== null) {
       parts.push(`${L.today}: ${L.importToday} ${fmtKwh(v.importToday, lang)}, ${L.exportToday} ${fmtKwh(v.exportToday, lang)}`);
     }
-    if (v.strategy) parts.push(`${L.strategy}: ${v.strategy}`);
+    if (v.strategy) parts.push(`${L.strategy}: ${esc(v.strategy)}`);
     if (v.dispatch) parts.push(`<span class="badge">${L.dispatch}</span>`);
     const foot = parts.map((p) => `<span>${p}</span>`).join("");
     if (this._footHtml !== foot) { this._foot.innerHTML = foot; this._footHtml = foot; }
@@ -770,6 +790,19 @@ class SolisValuesCard extends Base {
   }
 }
 
+/* The dashboard strategy custom:solis-webcontrol: the layout comes from the
+ * integration (dashboard_views.py), so it always matches its entities. */
+class SolisDashboardStrategy extends Base {
+  static async generate(config, hass) {
+    const lang = (config && config.language) || (hass.locale && hass.locale.language) || hass.language;
+    return hass.callWS({ type: "solis_webcontrol/dashboard", ...(lang ? { language: String(lang) } : {}) });
+  }
+}
+
+if (typeof customElements !== "undefined" && !customElements.get(STRATEGY_TAG)) {
+  customElements.define(STRATEGY_TAG, SolisDashboardStrategy);
+}
+
 if (typeof customElements !== "undefined" && !customElements.get(VALUES_TYPE)) {
   customElements.define(VALUES_TYPE, SolisValuesCard);
   window.customCards = window.customCards || [];
@@ -784,5 +817,5 @@ if (typeof customElements !== "undefined" && !customElements.get(TYPE)) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { flows, intensity, fmtKw, fmtW, fmtKwh, fmtPct, levelColour, sunPlace, daylight, stringGroups, stringPath, num, shortName };
+  module.exports = { flows, intensity, fmtKw, fmtW, fmtKwh, fmtPct, levelColour, sunPlace, daylight, stringGroups, stringPath, num, shortName, esc };
 }

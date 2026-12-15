@@ -9,9 +9,7 @@ The options take an optional key for the official SolisCloud API (key id and
 secret from SolisCloud's API management), typed by the owner, for battery
 control through the inverter's time slots (slots.py). The key is checked by
 reading the inverter's slot mode before it is kept, in the entry's options
-like the password. Where the Solis Cloud Control integration already has a
-key for the same inverter, a box copies it once into these options; nothing
-is shared afterwards.
+like the password.
 """
 
 from __future__ import annotations
@@ -38,12 +36,9 @@ from homeassistant.helpers.selector import (
 from . import parse, utc_offset_h
 from .client import AuthError, PortalError, SolisWebClient
 from .const import (
-    CLOUD_CONTROL_DOMAIN,
     CONF_API_KEY_ID,
     CONF_API_SECRET,
     CONF_CONTROL_METHOD,
-    CONF_COPY_CLOUD_CONTROL_KEY,
-    CONF_DASHBOARD,
     CONF_INVERTER_ID,
     CONF_INVERTER_SN,
     CONF_PASSWORD,
@@ -234,19 +229,6 @@ class SolisWebcontrolConfigFlow(ConfigFlow, domain=DOMAIN):
         return SolisWebcontrolOptionsFlow()
 
 
-def cloud_control_key(hass, inverter_sn: str) -> tuple[str, str] | None:
-    """The key id and secret the Solis Cloud Control integration holds for
-    this inverter (or its only key, where it has one entry), for a one-time
-    copy; None when it has none."""
-    entries = [e for e in hass.config_entries.async_entries(CLOUD_CONTROL_DOMAIN)
-               if e.data.get("api_key") and e.data.get("api_token")]
-    match = [e for e in entries if inverter_sn and str(e.data.get("inverter_sn", "")) == inverter_sn]
-    chosen = match[0] if match else (entries[0] if len(entries) == 1 else None)
-    if chosen is None:
-        return None
-    return str(chosen.data["api_key"]).strip(), str(chosen.data["api_token"]).strip()
-
-
 async def check_api_key(hass, key_id: str, secret: str, inverter_sn: str) -> tuple[str | None, str]:
     """An error key and the API's message, or (None, "") when the key reads
     the inverter and the inverter has six time slots (TOU v2)."""
@@ -279,16 +261,10 @@ class SolisWebcontrolOptionsFlow(OptionsFlow):
             user_input = dict(user_input)
             key_id = str(user_input.pop(CONF_API_KEY_ID, "") or "").strip()
             secret = str(user_input.pop(CONF_API_SECRET, "") or "").strip()
-            if user_input.pop(CONF_COPY_CLOUD_CONTROL_KEY, False):
-                copied = cloud_control_key(self.hass, entry.data.get(CONF_INVERTER_SN, ""))
-                if copied is None:
-                    errors["base"] = "cloud_control_key_missing"
-                else:
-                    key_id, secret = copied
             options = {**entry.options, **user_input}
-            if errors:
-                pass   # nothing to copy: shown again as it was
-            elif not key_id:
+            # The dashboard box of 26.12.0 and earlier: there is no option now.
+            options.pop("dashboard", None)
+            if not key_id:
                 # No key: Real-time Control, and the key is forgotten.
                 options.pop(CONF_API_KEY_ID, None)
                 options.pop(CONF_API_SECRET, None)
@@ -309,27 +285,10 @@ class SolisWebcontrolOptionsFlow(OptionsFlow):
                 from .stats import async_forget_install
 
                 await async_forget_install(self.hass, entry, DOMAIN)
-            if options.get(CONF_DASHBOARD) or entry.options.get(CONF_DASHBOARD):
-                # Saving with the box ticked builds the dashboard again, and
-                # unticking it takes the plant off. Imported here: only this
-                # branch needs Lovelace.
-                from . import dashboard
-
-                if options == dict(entry.options):
-                    # Nothing changed, so no reload follows: built now.
-                    await dashboard.async_apply_safely(self.hass)
-                else:
-                    # Built by the set-up that follows the reload, when the
-                    # entities are what the new options make them.
-                    dashboard.async_request(self.hass, entry.entry_id)
             return self.async_create_entry(data=options)
         cur = {**entry.data, **entry.options}
         if user_input is not None:
             cur.update(user_input)
-        copy_box = {}
-        if cloud_control_key(self.hass, entry.data.get(CONF_INVERTER_SN, "")) is not None:
-            # Offered only where there is a key to copy; never stored.
-            copy_box = {vol.Optional(CONF_COPY_CLOUD_CONTROL_KEY, default=False): BooleanSelector()}
         return self.async_show_form(
             step_id="init",
             errors=errors,
@@ -337,14 +296,12 @@ class SolisWebcontrolOptionsFlow(OptionsFlow):
                 vol.Required(CONF_SCAN_INTERVAL, default=int(cur.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL_S))):
                     NumberSelector(NumberSelectorConfig(min=MIN_SCAN_INTERVAL_S, max=900, step=10,
                                                         mode=NumberSelectorMode.BOX, unit_of_measurement="s")),
-                vol.Required(CONF_DASHBOARD, default=bool(cur.get(CONF_DASHBOARD, True))): BooleanSelector(),
                 vol.Required(CONF_SEND_STATISTICS,
                              default=stats_enabled(entry)): BooleanSelector(),
                 vol.Optional(CONF_API_KEY_ID,
                              description={"suggested_value": entry.options.get(CONF_API_KEY_ID, "")}): str,
                 # Never shown back: left empty, the stored secret is kept.
                 vol.Optional(CONF_API_SECRET): _PASSWORD,
-                **copy_box,
                 vol.Required(CONF_CONTROL_METHOD, default=cur.get(CONF_CONTROL_METHOD, METHOD_SLOTS)):
                     SelectSelector(SelectSelectorConfig(options=[METHOD_SLOTS, METHOD_REALTIME],
                                                         translation_key=CONF_CONTROL_METHOD)),

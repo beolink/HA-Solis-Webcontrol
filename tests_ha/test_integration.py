@@ -115,7 +115,7 @@ async def test_setup_stores_the_ticked_statistics_box(hass: HomeAssistant) -> No
         result = await hass.config_entries.options.async_init(entry.entry_id)
         assert result["data_schema"]({"scan_interval": 60})["send_statistics"] is True
         await hass.config_entries.options.async_configure(
-            result["flow_id"], {"scan_interval": 60, "dashboard": True, "send_statistics": False})
+            result["flow_id"], {"scan_interval": 60, "send_statistics": False})
         await hass.async_block_till_done()
     forget.assert_awaited_once()
     assert stats_enabled(entry) is False
@@ -287,70 +287,62 @@ async def test_diagnostics_hold_no_serials_or_place(hass: HomeAssistant) -> None
         assert secret not in text, secret
 
 
-async def test_the_dashboard_option_builds_and_removes_it(hass: HomeAssistant) -> None:
+async def test_the_strategy_draws_the_plants_and_nothing_is_written_to_lovelace(
+        hass: HomeAssistant, hass_ws_client) -> None:
     from homeassistant.setup import async_setup_component
 
-    assert await async_setup_component(hass, "http", {})
     assert await async_setup_component(hass, "lovelace", {})
+    # The frontend itself needs its package, which the tests do not have: it
+    # is marked as loaded, and the public call that adds the card is watched.
+    hass.config.components.add("frontend")
     entry = _entry()
     entry.add_to_hass(hass)
     p1, p2 = _full_patches()
-    with p1, p2:
+    with p1, p2, patch("custom_components.solis_webcontrol.dashboard.frontend.add_extra_js_url") as add_js:
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
-        result = await hass.config_entries.options.async_init(entry.entry_id)
-        result = await hass.config_entries.options.async_configure(
-            result["flow_id"], {"scan_interval": 60, "dashboard": True})
-        await hass.async_block_till_done()
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    lovelace = hass.data["lovelace"]
-    dashboards = lovelace.dashboards if hasattr(lovelace, "dashboards") else lovelace["dashboards"]
-    config = await dashboards["solis-webcontrol"].async_load(False)
-    paths = [v["path"] for v in config["views"]]
-    assert paths == ["overview", "energy", "grid", "solar", "battery", "system"]
+    # The card file is loaded in the frontend, with the version in its address.
+    add_js.assert_called_once()
+    assert add_js.call_args.args[1].startswith("/solis_webcontrol/solis-house-card.js?v=")
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": "solis_webcontrol/dashboard", "language": "sv"})
+    msg = await client.receive_json()
+    assert msg["success"], msg
+    config = msg["result"]
+    assert [v["path"] for v in config["views"]] == ["overview", "energy", "grid", "solar", "battery", "system"]
+    assert config["views"][0]["title"] == "Översikt"
     house = config["views"][0]["sections"][0]["cards"][1]
     assert house["type"] == "custom:solis-house-card"
     assert house["entities"]["strings"] == [f"sensor.solis_pv{n}_power" for n in (1, 2, 3, 4)]
-    resources = lovelace.resources if hasattr(lovelace, "resources") else lovelace["resources"]
-    assert any(r["url"].startswith("/solis_webcontrol/solis-house-card.js") for r in resources.async_items())
-
-    with p1, p2:
-        result = await hass.config_entries.options.async_init(entry.entry_id)
-        await hass.config_entries.options.async_configure(
-            result["flow_id"], {"scan_interval": 60, "dashboard": False})
-        await hass.async_block_till_done()
+    # Nothing in Lovelace: no dashboard made, no resource added, nothing stored.
+    lovelace = hass.data["lovelace"]
+    dashboards = lovelace.dashboards if hasattr(lovelace, "dashboards") else lovelace["dashboards"]
     assert "solis-webcontrol" not in dashboards
+    resources = lovelace.resources if hasattr(lovelace, "resources") else lovelace["resources"]
+    if not getattr(resources, "loaded", True):
+        await resources.async_load()
+    assert not any("solis" in str(r.get("url", "")) for r in resources.async_items())
+    # Reloaded, the card and the command are not registered twice.
+    with p1, p2:
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+    await client.send_json({"id": 2, "type": "solis_webcontrol/dashboard"})
+    assert (await client.receive_json())["result"]["views"][0]["title"] == "Overview"
 
 
-async def test_the_dashboard_is_on_by_default_and_stays_off_once_unticked(hass: HomeAssistant) -> None:
-    from homeassistant.setup import async_setup_component
-
-    assert await async_setup_component(hass, "http", {})
-    assert await async_setup_component(hass, "lovelace", {})
+async def test_configure_has_no_dashboard_box_and_drops_the_old_choice(hass: HomeAssistant) -> None:
     entry = _entry()
     entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "dashboard": True})
     p1, p2 = _full_patches()
     with p1, p2:
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
-    assert entry.options["dashboard"] is True
-    lovelace = hass.data["lovelace"]
-    dashboards = lovelace.dashboards if hasattr(lovelace, "dashboards") else lovelace["dashboards"]
-    assert "solis-webcontrol" in dashboards
-
-    with p1, p2:
         result = await hass.config_entries.options.async_init(entry.entry_id)
-        assert result["data_schema"]({"scan_interval": 60})["dashboard"] is True
-        await hass.config_entries.options.async_configure(
-            result["flow_id"], {"scan_interval": 60, "dashboard": False})
-        await hass.async_block_till_done()
-    assert "solis-webcontrol" not in dashboards
-
-    with p1, p2:
-        assert await hass.config_entries.async_reload(entry.entry_id)
-        await hass.async_block_till_done()
-    assert entry.options["dashboard"] is False
-    assert "solis-webcontrol" not in dashboards
+    assert "dashboard" not in result["data_schema"]({"scan_interval": 60})
+    result = await _options(hass, entry, {})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert "dashboard" not in entry.options
 
 
 async def test_statistics_are_off_until_ticked(hass: HomeAssistant) -> None:
@@ -374,10 +366,6 @@ class StrategyPortal(FullPortal):
 
     switched: list[bool] = []
     saved: list[str] = []
-    agreement = False
-
-    async def strategy_check(self, station_id):
-        return {"status": 0, "popAgreement": StrategyPortal.agreement}
 
     async def set_strategy_running(self, station_id, running):
         StrategyPortal.switched.append(running)
@@ -389,7 +377,6 @@ class StrategyPortal(FullPortal):
 async def _set_up_with_strategy(hass: HomeAssistant):
     StrategyPortal.switched = []
     StrategyPortal.saved = []
-    StrategyPortal.agreement = False
     entry = _entry()
     entry.add_to_hass(hass)
     p1 = patch("custom_components.solis_webcontrol.SolisWebClient", StrategyPortal)
@@ -401,7 +388,9 @@ async def _set_up_with_strategy(hass: HomeAssistant):
     return p1, p2
 
 
-async def test_solis_ai_switch_stops_and_starts_solis_ai(hass: HomeAssistant) -> None:
+async def test_solis_ai_switch_stops_solis_ai_and_refuses_to_start_it(hass: HomeAssistant) -> None:
+    """The portal's start starts the strategy chosen last, which on a real
+    plant was the owner's stored Real-time Control: the switch only stops."""
     import pytest
     from homeassistant.exceptions import HomeAssistantError
 
@@ -414,38 +403,12 @@ async def test_solis_ai_switch_stops_and_starts_solis_ai(hass: HomeAssistant) ->
         # the portal's detail still says running; what was asked for shows meanwhile
         assert hass.states.get("switch.solis_solis_ai").state == "off"
 
-        await hass.services.async_call("switch", "turn_on", {"entity_id": "switch.solis_control_enabled"},
-                                       blocking=True)
-        assert hass.states.get("switch.solis_control_enabled").state == "on"
-        # and Solis AI cannot be started again while the control is on
         with pytest.raises(HomeAssistantError) as err:
             await hass.services.async_call("switch", "turn_on", {"entity_id": "switch.solis_solis_ai"},
                                            blocking=True)
-        assert err.value.translation_key == "control_is_on"
-
-        await hass.services.async_call("switch", "turn_off", {"entity_id": "switch.solis_control_enabled"},
-                                       blocking=True)
-        await hass.services.async_call("switch", "turn_on", {"entity_id": "switch.solis_solis_ai"}, blocking=True)
-        assert StrategyPortal.switched == [False, True]
-        assert hass.states.get("switch.solis_solis_ai").state == "on"
-    finally:
-        p1.stop()
-        p2.stop()
-
-
-async def test_solis_ai_needing_the_owners_agreement_is_not_started(hass: HomeAssistant) -> None:
-    import pytest
-    from homeassistant.exceptions import HomeAssistantError
-
-    p1, p2 = await _set_up_with_strategy(hass)
-    try:
-        await hass.services.async_call("switch", "turn_off", {"entity_id": "switch.solis_solis_ai"}, blocking=True)
-        StrategyPortal.agreement = True
-        with pytest.raises(HomeAssistantError) as err:
-            await hass.services.async_call("switch", "turn_on", {"entity_id": "switch.solis_solis_ai"},
-                                           blocking=True)
-        assert err.value.translation_key == "strategy_agreement"
-        assert StrategyPortal.switched == [False]
+        assert err.value.translation_key == "solis_ai_start_in_portal"
+        assert StrategyPortal.switched == [False] and StrategyPortal.saved == []
+        assert hass.states.get("switch.solis_solis_ai").state == "off"
     finally:
         p1.stop()
         p2.stop()
@@ -459,72 +422,6 @@ async def test_no_solis_ai_switch_where_the_portal_says_nothing(hass: HomeAssist
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
     assert hass.states.get("switch.solis_solis_ai") is None
-
-
-class RealtimePortal(StrategyPortal):
-    """Real-time Control left as the plant's strategy, stopped. Saving Solis
-    AI's rule chooses it only where ``choose_on_save`` says so."""
-
-    choose_on_save = False
-    chosen = "ST004"
-    status = 0
-
-    async def station_detail(self, station_id):
-        sta = await super().station_detail(station_id)
-        sta["smartEnergyConfig"] = dict(sta.get("smartEnergyConfig") or {}, strategyStatus=RealtimePortal.status,
-                                        currStrategyTemplateCode=RealtimePortal.chosen)
-        return sta
-
-    async def strategy_rule(self, station_id, strategy_code, touscd_version=""):
-        return {"strategyCode": strategy_code}
-
-    async def save_rule(self, station_id, body):
-        await super().save_rule(station_id, body)
-        if RealtimePortal.choose_on_save:   # as seen live: chosen and started
-            RealtimePortal.chosen = body["strategyTemplateCode"]
-            RealtimePortal.status = 1
-
-
-async def _solis_ai_on_from_real_time_control(hass: HomeAssistant, *, chosen_on_save: bool):
-    import pytest
-    from homeassistant.exceptions import HomeAssistantError
-
-    from custom_components.solis_webcontrol import control
-    control.CONFIRM_WAIT_S = 0
-
-    StrategyPortal.switched = []
-    StrategyPortal.saved = []
-    StrategyPortal.agreement = False
-    RealtimePortal.chosen = "ST004"
-    RealtimePortal.status = 0
-    RealtimePortal.choose_on_save = chosen_on_save
-    entry = _entry()
-    entry.add_to_hass(hass)
-    with patch("custom_components.solis_webcontrol.SolisWebClient", RealtimePortal), \
-            patch("custom_components.solis_webcontrol.config_flow.SolisWebClient", RealtimePortal):
-        assert await hass.config_entries.async_setup(entry.entry_id)
-        await hass.async_block_till_done()
-        assert hass.states.get("switch.solis_solis_ai").state == "off"
-        if chosen_on_save:
-            await hass.services.async_call("switch", "turn_on", {"entity_id": "switch.solis_solis_ai"},
-                                           blocking=True)
-        else:
-            with pytest.raises(HomeAssistantError) as err:
-                await hass.services.async_call("switch", "turn_on", {"entity_id": "switch.solis_solis_ai"},
-                                               blocking=True)
-            assert err.value.translation_key == "strategy_not_chosen"
-
-
-async def test_solis_ai_saved_again_starts_by_itself_and_no_start_is_sent(hass: HomeAssistant) -> None:
-    await _solis_ai_on_from_real_time_control(hass, chosen_on_save=True)
-    assert StrategyPortal.saved == ["ST001"]
-    assert StrategyPortal.switched == []
-
-
-async def test_solis_ai_not_chosen_after_saving_is_not_started(hass: HomeAssistant) -> None:
-    await _solis_ai_on_from_real_time_control(hass, chosen_on_save=False)
-    assert StrategyPortal.saved == ["ST001"]
-    assert StrategyPortal.switched == []
 
 
 class FakeOpenApi:
@@ -555,7 +452,7 @@ async def _options(hass: HomeAssistant, entry, values: dict):
     with p1, p2, _api_patch():
         result = await hass.config_entries.options.async_init(entry.entry_id)
         result = await hass.config_entries.options.async_configure(
-            result["flow_id"], {"scan_interval": 60, "dashboard": False, **values})
+            result["flow_id"], {"scan_interval": 60, **values})
         await hass.async_block_till_done()
     return result
 
@@ -611,70 +508,22 @@ async def test_a_refused_key_or_an_inverter_without_six_slots_is_not_kept(hass: 
     FakeOpenApi.mode = "43605"
 
 
-async def test_the_key_is_copied_once_from_solis_cloud_control(hass: HomeAssistant) -> None:
+async def test_the_key_of_another_integration_is_never_read(hass: HomeAssistant) -> None:
+    """The options offer no copy of Solis Cloud Control's key, and saving them
+    with one there leaves this entry without a key: it is typed or not
+    there at all."""
     FakeOpenApi.mode, FakeOpenApi.refuse, FakeOpenApi.made = "43605", False, []
     entry = _entry()
     entry.add_to_hass(hass)
+    MockConfigEntry(domain="solis_cloud_control", data={
+        "api_key": "CCKEY", "api_token": "CCSECRET", "inverter_sn": "TESTSN0000000000"}).add_to_hass(hass)
     p1, p2 = _full_patches()
     with p1, p2:
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
         result = await hass.config_entries.options.async_init(entry.entry_id)
-    # No Solis Cloud Control: no box.
     assert "copy_cloud_control_key" not in result["data_schema"]({"scan_interval": 60})
-    other = MockConfigEntry(domain="solis_cloud_control", data={
-        "api_key": "OTHERKEY", "api_token": "OTHERSECRET", "inverter_sn": "SOMEONEELSE"})
-    other.add_to_hass(hass)
-    cloud = MockConfigEntry(domain="solis_cloud_control", data={
-        "api_key": "CCKEY", "api_token": "CCSECRET", "inverter_sn": "TESTSN0000000000"})
-    cloud.add_to_hass(hass)
-    with p1, p2:
-        result = await hass.config_entries.options.async_init(entry.entry_id)
-    assert result["data_schema"]({"scan_interval": 60})["copy_cloud_control_key"] is False
-    result = await _options(hass, entry, {"copy_cloud_control_key": True})
+    result = await _options(hass, entry, {})
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert (entry.options["api_key_id"], entry.options["api_secret"]) == ("CCKEY", "CCSECRET")
-    assert "copy_cloud_control_key" not in entry.options
-    assert FakeOpenApi.made[0].secret == "CCSECRET"            # checked before it was kept
-    assert entry.runtime_data.control.method == "slots"
-    # A copy: Solis Cloud Control gone, the key stays.
-    await hass.config_entries.async_remove(cloud.entry_id)
-    await hass.config_entries.async_remove(other.entry_id)
-    with p1, p2, _api_patch():
-        assert await hass.config_entries.async_reload(entry.entry_id)
-        await hass.async_block_till_done()
-    assert entry.options["api_secret"] == "CCSECRET" and entry.runtime_data.control.method == "slots"
-
-
-async def test_the_dashboard_is_built_again_only_when_a_version_builds_it_differently(
-        hass: HomeAssistant) -> None:
-    from homeassistant.setup import async_setup_component
-
-    assert await async_setup_component(hass, "http", {})
-    assert await async_setup_component(hass, "lovelace", {})
-    entry = _entry()
-    entry.add_to_hass(hass)
-    p1, p2 = _full_patches()
-    with p1, p2:
-        assert await hass.config_entries.async_setup(entry.entry_id)
-        await hass.async_block_till_done()
-    lovelace = hass.data["lovelace"]
-    dashboards = lovelace.dashboards if hasattr(lovelace, "dashboards") else lovelace["dashboards"]
-    board = dashboards["solis-webcontrol"]
-    built = await board.async_load(False)
-    # A hand edit on one of its tabs, the same version: kept over a restart.
-    edited = {**built, "views": [{**built["views"][0], "title": "Mine"}, *built["views"][1:]]}
-    await board.async_save(edited)
-    with p1, p2:
-        assert await hass.config_entries.async_reload(entry.entry_id)
-        await hass.async_block_till_done()
-    assert (await board.async_load(False))["views"][0]["title"] == "Mine"
-    # A version that builds it differently: built again.
-    from homeassistant.helpers.storage import Store
-
-    store = Store(hass, 1, "solis_webcontrol.dashboard")
-    await store.async_save({**(await store.async_load()), "built": "an older version"})
-    with p1, p2:
-        assert await hass.config_entries.async_reload(entry.entry_id)
-        await hass.async_block_till_done()
-    assert (await board.async_load(False))["views"][0]["title"] != "Mine"
+    assert "api_key_id" not in entry.options and "api_secret" not in entry.options
+    assert FakeOpenApi.made == []
